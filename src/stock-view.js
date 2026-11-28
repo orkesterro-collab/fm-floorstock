@@ -1,7 +1,8 @@
 const LOCAL_SOURCE = '1С УТ · Минск';
 const areaFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
-export const area = quantity => areaFormat.format(quantity) + ' м²';
+export const metres = quantity => areaFormat.format(quantity);
+export const area = quantity => metres(quantity) + ' м²';
 export const dayMonth = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
 
 // The two display examples belong to the seeded local catalogue only.

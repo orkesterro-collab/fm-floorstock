@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
-import { area, dayMonth, stockForDisplay, stockSummary } from './stock-view';
+import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import './stock-screen.css';
 
 const timestamp = new Intl.DateTimeFormat('ru-RU', {
@@ -18,28 +18,37 @@ function positionLabel(n) {
 function StockDetails({ item, feed, today }) {
   const { reserved, factory, incoming } = item;
   const updated = Date.parse(feed);
+  const names = new Set(item.warehouses.map(row => row.name));
+  if (reserved) names.add(reserved.warehouse);
+  if (incoming) names.add(incoming.warehouse);
   return <div className="inventory-details">
-    <h3>{item.supplier ? 'Склад поставщика' : 'Склады РБ'}</h3>
-    <dl className="inventory-facts">
-      {item.warehouses.map(warehouse => <div key={warehouse.name}><dt>{warehouse.name}</dt><dd>{area(warehouse.qty)}</dd></div>)}
-      {reserved && <div><dt>В резерве · {reserved.warehouse}</dt><dd>{area(reserved.qty)}</dd></div>}
-      {incoming && <div><dt>{incoming.date >= today ? 'Ожидаем' : 'План на'} {dayMonth(incoming.date)} · {incoming.warehouse}</dt><dd>{area(incoming.qty)}</dd></div>}
-    </dl>
-    {factory && <>
-      <h3>Склад завода</h3>
-      <dl className="inventory-facts">
+    <table className="warehouse-table" aria-label="Остатки по складам в квадратных метрах">
+      <thead><tr><th>{item.supplier ? 'Склад, м²' : 'Минск, м²'}</th><th>Свободно</th><th>Резерв</th><th>Приход</th></tr></thead>
+      <tbody>{Array.from(names, name => {
+        const row = item.warehouses.find(warehouse => warehouse.name === name);
+        return <tr key={name}><th scope="row">{name}</th>
+          <td><strong>{row ? metres(row.qty) : '—'}</strong></td>
+          <td>{reserved?.warehouse === name ? metres(reserved.qty) : '—'}</td>
+          <td>{incoming?.warehouse === name ? <><strong>{metres(incoming.qty)}</strong><small>{incoming.date < today && 'План '}{dayMonth(incoming.date)}</small></> : '—'}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {factory && <section className="factory-stock">
+      <h3>Завод · под заказ</h3>
+      <dl>
         {factory.availableLabel && <div><dt>Сейчас на складе</dt><dd>{factory.availableLabel}</dd></div>}
-        {factory.incomingDate && <div><dt>{factory.incomingDate >= today ? 'Поступление' : 'План на'} {dayMonth(factory.incomingDate)}</dt><dd>{area(factory.incomingQty)}</dd></div>}
+        {factory.incomingDate && <div><dt>{factory.incomingDate < today ? 'План на' : 'Приход'} {dayMonth(factory.incomingDate)}</dt><dd>{area(factory.incomingQty)}</dd></div>}
         {factory.supplyFrom && <div><dt>Возможная поставка</dt><dd>{factory.supplyFrom >= today ? 'С ' + dayMonth(factory.supplyFrom) : 'Срок уточняется'}</dd></div>}
       </dl>
-      {factory.note && <p>{factory.note}</p>}
-    </>}
-    {Number.isFinite(updated) && <p className="inventory-freshness">Обновлено {timestamp.format(updated)}</p>}
+    </section>}
+    <div className="warehouse-foot">{factory?.note && <span>{factory.note}</span>}
+      {Number.isFinite(updated) && <span>Обновлено {timestamp.format(updated)}</span>}
+    </div>
   </div>;
 }
 
-function StockCard({ item, feed, selectedQty, onAdd, today }) {
-  const [expanded, setExpanded] = useState(false);
+function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded }) {
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const detailId = useId();
   const summary = stockSummary(item, today);
   return <article className="card inventory-card">
@@ -50,11 +59,11 @@ function StockCard({ item, feed, selectedQty, onAdd, today }) {
           aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
           <strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'} <ChevronDown size={15} aria-hidden="true" />
         </button>
-        {item.warehouses.length > 1 && <p className="inventory-shipment">
+        {!expanded && item.warehouses.length > 1 && <p className="inventory-shipment">
           {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty)).join(' · ')}
         </p>}
-        {summary && <p className="inventory-shipment">{summary}</p>}
-        {item.supplier && <p className="inventory-shipment">{item.source}</p>}
+        {!expanded && summary && <p className="inventory-shipment">{summary}</p>}
+        {!expanded && item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
       <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}>
         {selectedQty ? <><Check size={14} aria-hidden="true" />В заказе · {area(selectedQty)}</> : <><Plus size={14} aria-hidden="true" />В заказ</>}
@@ -107,7 +116,7 @@ export default function StockScreen({ stock, feeds = {}, draft = [], onAdd, onIm
       {onImport && <button className="inline-link" onClick={onImport}><Upload size={16} />Загрузить CSV</button>}
     </div>
     <div className="stock-list">
-      {matches.map(item => <StockCard key={JSON.stringify([item.source, item.sku])} item={item} today={today} feed={feeds[item.source]} onAdd={onAdd}
+      {matches.map((item, index) => <StockCard initiallyExpanded={index === 0} key={JSON.stringify([item.source, item.sku])} item={item} today={today} feed={feeds[item.source]} onAdd={onAdd}
         selectedQty={draft.filter(row => row.sku === item.sku && row.source === item.source).reduce((sum, row) => sum + row.qty, 0)} />)}
     </div>
     {!matches.length && <div className="card inventory-empty"><Layers size={26} /><h2>Покрытия не найдены</h2>

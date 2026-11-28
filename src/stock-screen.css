@@ -117,54 +117,21 @@
   cursor: default;
 }
 
-.inventory-details {
-  margin-top: 7px;
-  padding-top: 10px;
-  padding-bottom: 6px;
-  border-top: 1px solid var(--line);
-  font-size: .875rem;
-}
-
-.inventory-details h3 {
-  margin-bottom: 4px;
-  font-size: .9375rem;
-}
-
-.inventory-facts {
-  margin: 0;
-}
-
-.inventory-facts + h3 {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.inventory-facts > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 8px;
-  padding-block: 3px;
-}
-
-.inventory-facts dd {
-  margin: 0;
-  text-align: right;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.inventory-details p {
-  margin-top: 5px;
-  color: var(--muted);
-}
-
-.inventory-details .inventory-freshness {
-  margin-top: 9px;
-  font-size: .75rem;
-}
-
+.inventory-details { margin-top: 5px; font-size: .84rem; }
+.warehouse-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.warehouse-table th, .warehouse-table td { padding: 4px 2px; border: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; }
+.warehouse-table thead, .factory-stock h3 { background: #eee; }
+.warehouse-table th:first-child { width: 32%; padding-left: 5px; text-align: left; }
+.warehouse-table tbody th { font-weight: 400; }
+.warehouse-table small { display: block; color: var(--muted); }
+.factory-stock { margin-top: 6px; }
+.factory-stock h3 { font-size: .87rem; padding: 3px 6px; }
+.factory-stock dl { display: flex; margin: 5px 0; }
+.factory-stock dl > div { flex: 1; padding-inline: 6px; }
+.factory-stock dl > div + div { border-left: 1px solid var(--line); }
+.factory-stock dd { margin: 1px 0 0; font-weight: 700; }
+.warehouse-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: .72rem; color: var(--muted); }
+.warehouse-foot:not(:empty) { padding-top: 4px; border-top: 1px solid var(--line); }
 .inventory-empty {
   display: grid;
   justify-items: center;
