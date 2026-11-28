@@ -116,10 +116,13 @@ export default function App() {
   const monthControl = <label className="month-control"><CalendarDays size={18} aria-hidden="true" /><span>{monthLabel(month)}</span><ChevronDown size={16} aria-hidden="true" /><input type="month" aria-label="Отчётный месяц" value={month} onChange={event => event.target.value && setMonth(event.target.value)} onClick={event => { try { event.currentTarget.showPicker(); } catch {} }} /></label>;
   const productOptions = state.stock.filter((item, index, all) => item.price != null && all.findIndex(candidate => candidate.sku === item.sku && candidate.price != null) === index);
   return <div className="app-frame">
-    <header className="app-header"><button className="brand" onClick={() => go('Обзор')} aria-label="Флорсток — обзор"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Флорсток<small>Кабинет партнёра</small></span></button><button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
-        <span className="header-draft-icon"><Truck size={26} aria-hidden="true" />{draftCount > 0 && <span className="header-draft-count">{draftCount}</span>}</span>
-        <span>Мой заказ</span>
-      </button></header>
+    <header className="app-header">
+      <button className="brand" onClick={() => go('Обзор')} aria-label="Флорсток — обзор">Флорсток</button>
+      <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
+        <Truck size={26} strokeWidth={1.6} aria-hidden="true" />
+        <span>{draftCount}</span>
+      </button>
+    </header>
     {page !== 'Остатки' && <div className="demo-strip"><span className="demo-label">Демо</span><span>Данные примера</span><button onClick={() => openModal('Рабочий доступ')} aria-label="О демонстрационной версии"><Info size={17} /><span>Подробнее</span></button></div>}
     <main className="main-content">
       {page !== 'Остатки' && <div className="page-heading"><p className="eyebrow">{company} <span>·</span> {ROLES[role]}</p><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Обзор', 'Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}

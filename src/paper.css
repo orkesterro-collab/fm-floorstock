@@ -1,11 +1,24 @@
-/* Warm paper beneath the original portal controls and brand colours. */
 :root {
-  --canvas: #fef7ef;
-  --surface: #fffbf5;
-  background-color: #f0e9df;
+  --canvas: #fefefe;
+  --surface: #fefefe;
+  background-color: var(--canvas);
 }
 .app-header, .bottom-nav, .bottom-sheet { background-color: var(--canvas); }
 .metric-card { background-color: var(--surface); }
+.app-header {
+  min-height: 58px;
+  padding: 4px 20px;
+  color: #171717;
+  border-bottom: 0;
+}
+.app-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 20px 0;
+  height: 1px;
+  background: #c6c6c6;
+}
+.app-header .brand { font-size: 1.55rem; font-weight: 750; }
 
 .paper-vignette, .paper-driver {
   display: block;
