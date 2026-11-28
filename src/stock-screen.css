@@ -99,17 +99,16 @@
   gap: 6px;
   align-items: center;
 }
+.inventory-availability { font-size: .83rem; }
+.inventory-availability strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
+.inventory-actions { display: flex; align-items: center; gap: 4px; }
 .inventory-disclosure {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  min-height: 32px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
-  text-align: left;
-  font-size: .83rem;
 }
-.inventory-disclosure strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
 .inventory-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
 .inventory-shipment { color: var(--muted); font-size: .81rem; line-height: 1.25; }
 .inventory-add {
@@ -118,7 +117,8 @@
   justify-content: center;
   gap: 3px;
   max-width: 100px;
-  min-height: 34px;
+  min-height: 36px;
+  min-width: 36px;
   padding: 4px 8px;
   border-radius: 5px;
   background: #424242;

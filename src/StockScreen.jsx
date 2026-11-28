@@ -55,19 +55,24 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
     <h2>{item.displaySku} {item.name}</h2>
     <div className="inventory-summary">
       <div>
-        <button type="button" className="inventory-disclosure" aria-label={`По складам: ${area(item.qty)} ${item.supplier ? 'у поставщика' : 'в наличии'}`}
-          aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
-          <strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'} <ChevronDown size={15} aria-hidden="true" />
-        </button>
+        <p className="inventory-availability"><strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'}</p>
         {!expanded && item.warehouses.length > 1 && <p className="inventory-shipment">
           {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty)).join(' · ')}
         </p>}
         {!expanded && summary && <p className="inventory-shipment">{summary}</p>}
         {!expanded && item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
-      <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}>
-        {selectedQty ? <><Check size={14} aria-hidden="true" />В заказе · {area(selectedQty)}</> : <><Plus size={14} aria-hidden="true" />В заказ</>}
-      </button>
+      <div className="inventory-actions">
+        <button type="button" className="inventory-disclosure" aria-expanded={expanded} aria-controls={detailId}
+          aria-label={`${expanded ? 'Скрыть' : 'Показать'} остатки по складам: ${item.displaySku} ${item.name}`}
+          onClick={() => setExpanded(!expanded)}>
+          <ChevronDown size={20} aria-hidden="true" />
+        </button>
+        <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}
+          aria-label={`${selectedQty ? 'Изменить количество в заказе' : 'Добавить в заказ'}: ${item.displaySku} ${item.name}`}>
+          {selectedQty ? <><Check size={16} aria-hidden="true" />{area(selectedQty)}</> : <Plus size={20} aria-hidden="true" />}
+        </button>
+      </div>
     </div>
     <div id={detailId} hidden={!expanded}>
       {expanded && <StockDetails item={item} feed={feed} today={today} />}
