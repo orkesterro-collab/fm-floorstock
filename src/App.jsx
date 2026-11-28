@@ -124,7 +124,7 @@ export default function App() {
       </button>
     </header>
     {page !== 'Остатки' && <div className="demo-strip"><span className="demo-label">Демо</span><span>Данные примера</span><button onClick={() => openModal('Рабочий доступ')} aria-label="О демонстрационной версии"><Info size={17} /><span>Подробнее</span></button></div>}
-    <main className="main-content">
+    <main className={page === 'Остатки' ? 'main-content stock-page' : 'main-content'}>
       {page !== 'Остатки' && <div className="page-heading"><p className="eyebrow">{company} <span>·</span> {ROLES[role]}</p><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Обзор', 'Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => { setDraftPanel(null); setShop(event.target.value); }}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === 'Обзор' && <>

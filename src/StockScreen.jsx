@@ -43,17 +43,18 @@ function StockCard({ item, feed, selectedQty, onAdd, today }) {
   const detailId = useId();
   const summary = stockSummary(item, today);
   return <article className="card inventory-card">
-    <span className="product-type">{item.type}</span>
     <h2>{item.displaySku} {item.name}</h2>
-    <p className="inventory-available"><strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'}</p>
-    {summary && <p className="inventory-shipment">{summary}</p>}
-    {item.supplier && <p className="inventory-shipment">{item.source}</p>}
-    <div className="inventory-actions">
-      <button type="button" className="inventory-disclosure" aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
-        По складам <ChevronDown size={16} aria-hidden="true" />
-      </button>
+    <div className="inventory-summary">
+      <div>
+        <button type="button" className="inventory-disclosure" aria-label={`По складам: ${area(item.qty)} ${item.supplier ? 'у поставщика' : 'в наличии'}`}
+          aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
+          <strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'} <ChevronDown size={15} aria-hidden="true" />
+        </button>
+        {summary && <p className="inventory-shipment">{summary}</p>}
+        {item.supplier && <p className="inventory-shipment">{item.source}</p>}
+      </div>
       <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}>
-        {selectedQty ? <><Check size={16} aria-hidden="true" />В заказе · {area(selectedQty)}</> : <><Plus size={16} aria-hidden="true" />В заказ</>}
+        {selectedQty ? <><Check size={14} aria-hidden="true" />В заказе · {area(selectedQty)}</> : <><Plus size={14} aria-hidden="true" />В заказ</>}
       </button>
     </div>
     <div id={detailId} hidden={!expanded}>

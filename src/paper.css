@@ -6,15 +6,15 @@
 .app-header, .bottom-nav, .bottom-sheet { background-color: var(--canvas); }
 .metric-card { background-color: var(--surface); }
 .app-header {
-  min-height: 58px;
-  padding: 4px 20px;
+  min-height: 46px;
+  padding: 0 14px;
   color: #171717;
   border-bottom: 0;
 }
 .app-header::after {
   content: "";
   position: absolute;
-  inset: auto 20px 0;
+  inset: auto 14px 0;
   height: 1px;
   background: #c6c6c6;
 }
@@ -35,3 +35,8 @@
 .paper-vignette[data-page="Баллы"] { background-image: url('./art/ledger.webp'); }
 .paper-vignette[data-page="Планы продаж"] { background-image: url('./art/measure.webp'); }
 .paper-driver { width: min(200px, 80%); aspect-ratio: 2; background-image: url('./art/driver.webp'); }
+
+.main-content.stock-page { padding: 6px 12px calc(74px + env(safe-area-inset-bottom)); }
+.stock-page .search-field input { min-height: 32px; }
+.bottom-nav { padding-block: 2px calc(3px + env(safe-area-inset-bottom)); }
+.bottom-nav > button { min-height: 44px; gap: 1px; }
