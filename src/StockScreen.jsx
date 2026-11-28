@@ -50,6 +50,9 @@ function StockCard({ item, feed, selectedQty, onAdd, today }) {
           aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
           <strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'} <ChevronDown size={15} aria-hidden="true" />
         </button>
+        {item.warehouses.length > 1 && <p className="inventory-shipment">
+          {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty)).join(' · ')}
+        </p>}
         {summary && <p className="inventory-shipment">{summary}</p>}
         {item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
