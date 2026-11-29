@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
+import { Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import './stock-screen.css';
 
@@ -47,15 +47,31 @@ function StockDetails({ item, feed, today }) {
   </div>;
 }
 
+export function StockLegend() {
+  const entries = [
+    [Warehouse, 'Складской товар'],
+    [Factory, 'Заказной товар — поставляем с завода под заказ'],
+    [CreditCard, 'Предоплата в процентах. 0% — без предоплаты, прочерк — ставка не указана'],
+    [CircleHelp, 'Тип товара не указан'],
+    [ChevronDown, 'Раскрыть или свернуть остатки по складам'],
+    [Plus, 'Добавить товар в заказ'],
+    [Check, 'В заказе. Рядом указано выбранное количество'],
+  ];
+  return <ul className="sheet-content stock-legend">{entries.map(([Icon, label]) =>
+    <li key={label}><Icon size={20} aria-hidden="true" /><span>{label}</span></li>)}</ul>;
+}
+
 function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const detailId = useId();
+  const TypeIcon = { Складской: Warehouse, Заказной: Factory }[item.supplyType] || CircleHelp;
+  const paymentLabel = item.prepayment == null ? 'Предоплата не указана' : `Предоплата ${metres(item.prepayment)}%`;
   const summary = stockSummary(item, today);
   return <article className="card inventory-card">
     <h2>{item.displaySku} {item.name}</h2>
     <div className="inventory-summary">
       <div>
-        <p className="inventory-availability"><strong>{area(item.qty)}</strong> {item.supplier ? 'у поставщика' : 'в наличии'}</p>
+        <p className="inventory-availability"><strong>{area(item.qty)}</strong> {item.supplier && 'у поставщика'}</p>
         {!expanded && item.warehouses.length > 1 && <p className="inventory-shipment">
           {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty)).join(' · ')}
         </p>}
@@ -64,8 +80,12 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
       </div>
       <div className="inventory-actions">
         <div className="inventory-terms">
-          <strong>{item.supplyType || 'Тип не указан'}</strong>
-          <span>{item.prepayment == null ? 'Предоплата —' : item.prepayment === 0 ? 'Без предоплаты' : `Предоплата ${metres(item.prepayment)}%`}</span>
+          <span role="img" aria-label={item.supplyType || 'Тип не указан'} title={item.supplyType || 'Тип не указан'}>
+            <TypeIcon size={18} aria-hidden="true" />
+          </span>
+          <span role="img" aria-label={paymentLabel} title={paymentLabel}>
+            <CreditCard size={16} aria-hidden="true" />{item.prepayment == null ? '—' : `${metres(item.prepayment)}%`}
+          </span>
         </div>
         <button type="button" className="inventory-disclosure" aria-expanded={expanded} aria-controls={detailId}
           aria-label={`${expanded ? 'Скрыть' : 'Показать'} остатки по складам: ${item.displaySku} ${item.name}`}

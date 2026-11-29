@@ -86,7 +86,7 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 250ms ease;
+  transition: opacity 600ms ease;
 }
 .inventory-card:has(.inventory-disclosure[aria-expanded="true"])::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
@@ -102,9 +102,16 @@
 .inventory-availability { font-size: .83rem; }
 .inventory-availability strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
 .inventory-actions { display: flex; align-items: center; gap: 4px; }
-.inventory-terms { display: grid; text-align: right; font-size: .75rem; line-height: 1.2; color: var(--muted); }
-.inventory-terms strong { color: var(--ink, #333); }
+.stock-info { margin-left: auto; display: grid; place-items: center; width: 40px; height: 40px; }
+.stock-legend { list-style: none; margin: 0; }
+.stock-legend li { display: flex; gap: 12px; align-items: center; }
+.stock-legend svg { flex-shrink: 0; }
+.inventory-terms { display: grid; justify-items: end; gap: 1px; margin-right: 3px; font-size: .75rem; }
+.inventory-terms span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .inventory-disclosure {
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  background: white;
   display: grid;
   place-items: center;
   width: 36px;
