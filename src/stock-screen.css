@@ -162,3 +162,5 @@
   gap: 8px;
   padding: 24px 14px;
 }
+
+.stock-kind-icons { display: flex; align-items: center; gap: 4px; }

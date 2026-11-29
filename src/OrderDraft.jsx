@@ -103,7 +103,10 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const normalized = amount.trim().replace(',', '.');
   const requested = Number(normalized);
   const validArea = /^\d+(\.\d{1,10})?$/.test(normalized) && requested > 0;
+  const unit = item.unit || 'м²';
   const pack = item.pack;
+  const packLabel = pack?.label || 'уп.';
+  const pieceLabel = pack?.piece || 'шт.';
   function savedUnits(row) {
     if (!pack || !Number.isInteger(row?.packs) || !Number.isInteger(row.boards)) return null;
     const units = row.packs * (pack.split ? pack.boards : 1) + row.boards;
@@ -121,6 +124,13 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     setError('');
   }
 
+  // Wait for a pause so typing “60” does not convert the first “6” mid-entry.
+  useEffect(() => {
+    if (!counts || !validArea || manualUnits != null || amount.endsWith(',') || amount.endsWith('.')) return;
+    const timer = setTimeout(() => setUnits(counts.units), 500);
+    return () => clearTimeout(timer);
+  }, [amount, manualUnits, counts?.units, validArea, pack]);
+
   function selectWarehouse(name) {
     setWarehouse(name);
     const row = draft.find(line => sameProduct(line, item) && line.warehouse === name);
@@ -132,16 +142,16 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     event.preventDefault();
     if (saving) return;
     if (!(pack ? validArea : /^\d+(\.\d{1,3})?$/.test(normalized)) || !Number.isFinite(qty) || qty <= 0) {
-      setError(pack ? 'Введите площадь или количество упаковок.' : 'Введите количество в м², до трёх знаков после запятой.');
+      setError('Введите количество в ' + unit + ' или число единиц отгрузки.');
       return;
     }
     if (qty > available) {
-      setError('На выбранном складе доступно ' + number(available) + ' м².');
+      setError('На выбранном складе доступно ' + number(available) + ' ' + unit + '.');
       return;
     }
     setSaving(true);
     try {
-      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, warehouse, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
+      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
       onSaved();
     } catch (failure) {
       setError(failure.message);
@@ -154,29 +164,28 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     <h3>{item.displaySku || item.sku} {item.name}</h3>
     <label className="field"><span>Склад</span>
       <span className="select-wrap"><select value={warehouse} onChange={event => selectWarehouse(event.target.value)}>
-        {warehouses.map(entry => <option key={entry.name} value={entry.name} disabled={Boolean(original && entry.name !== original.warehouse && draft.some(line => sameProduct(line, item) && line.warehouse === entry.name))}>{entry.name} · доступно {number(entry.qty)} м²</option>)}
+        {warehouses.map(entry => <option key={entry.name} value={entry.name} disabled={Boolean(original && entry.name !== original.warehouse && draft.some(line => sameProduct(line, item) && line.warehouse === entry.name))}>{entry.name} · доступно {number(entry.qty)} {unit}</option>)}
       </select><ChevronDown size={18} aria-hidden="true" /></span>
     </label>
-    <label className="field"><span>Количество, м²</span>
+    <label className="field"><span>Количество, {unit}</span>
       <input type="text" inputMode="decimal" autoComplete="off" maxLength={16} required placeholder="0" value={amount}
         onBlur={() => { if (counts && validArea) setUnits(counts.units); }}
         onChange={event => { setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
     </label>
     {pack && <>
       <div className="pack-counters">
-        <Counter label="Упаковки" value={counts.packs} canSubtract={counts.packs > 0}
+        <Counter label={packLabel} value={counts.packs} canSubtract={counts.packs > 0}
           onValue={value => setUnits(value * perPack + counts.boards)}
           onStep={step => setUnits(counts.units + step * perPack)} />
-        {pack.split && <Counter label="Доски" value={counts.boards} canSubtract={counts.units > 0}
+        {pack.split && <Counter label={pieceLabel} value={counts.boards} canSubtract={counts.units > 0}
           onValue={value => setUnits(counts.packs * perPack + value)}
           onStep={step => setUnits(counts.units + step)} />}
       </div>
-      <p className="draft-note">{pack.demo && 'Пример · '}1 уп. = {number(pack.area)} м² · {pack.boards} досок.
-        {' '}{pack.split ? 'Можно по доскам.' : 'Только целые упаковки.'}</p>
+      <p className="draft-note">{pack.demo && 'Пример · '}1 {packLabel} = {number(pack.area)} {unit}{pack.split && ` · 1 ${pieceLabel} = ${number(pack.area / pack.boards)} ${unit}`}.</p>
     </>}
     {error && <p id="draft-amount-error" className="form-error" role="alert">{error}</p>}
     <button className="primary-button" disabled={saving || available <= 0} type="submit">
-      {existing || original ? 'Сохранить' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' м²' : ''}
+      {existing || original ? 'Сохранить' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' ' + unit : ''}
     </button>
   </form>;
 }
@@ -217,8 +226,8 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
         const available = current?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
         return <li key={lineId(row)}>
           <div><strong>{current?.displaySku || row.displaySku || row.sku} {current?.name || row.name}</strong>
-            <p>{row.warehouse} · {number(row.qty)} м²{row.packs != null && ` · ${row.packs} уп.${row.boards ? ' + ' + row.boards + ' шт.' : ''}`}</p>
-            {available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} м²</small>}
+            <p>{row.warehouse} · {number(row.qty)} {row.unit || current?.unit || 'м²'}{row.packs != null && ` · ${row.packs} ${row.packLabel || 'уп.'}${row.boards ? ' + ' + row.boards + ' ' + (row.pieceLabel || 'шт.') : ''}`}</p>
+            {available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} {current?.unit || row.unit || 'м²'}</small>}
           </div>
           {current && <button className="square-button" onClick={() => setEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={17} /></button>}
           <button className="square-button" onClick={() => deleteRow(row)} aria-label={'Удалить ' + row.name}><Trash2 size={17} /></button>

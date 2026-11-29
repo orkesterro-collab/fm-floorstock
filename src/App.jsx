@@ -6,6 +6,8 @@ import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
 
+import { useCatalogue } from './catalogue';
+
 const STORAGE_KEY = 'floorstock-fm-mobile-demo-v1';
 const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец' };
 const PAGES = {
@@ -55,7 +57,9 @@ export default function App() {
     return () => document.body.classList.remove('sheet-open');
   }, [modal]);
   const user = role === 'admin' ? { id: 'fs', name: 'Флорсток', role: 'admin', shop: '' } : sample.people.find(person => person.role === role && person.shop === 'p-101');
+  const catalogue = useCatalogue();
   const state = visible(sample, user);
+  state.stock = state.stock.map(row => ({...row, ...catalogue.rows.get(row.sku)}));
   const admin = role === 'admin', seller = role === 'seller';
   const shopId = admin ? state.shops.find(item => item.id === shop)?.id || state.shops[0]?.id || '' : user.shop;
   const { draft, save, remove } = useOrderDraft(user.id, shopId);
@@ -136,7 +140,7 @@ export default function App() {
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={month} sold={sold} target={target} /></section>
         <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы')}>Все заказы</button></SectionTitle>{orderCards(orders.slice(0, 3))}</section>
       </>}
-      {page === 'Остатки' && <StockScreen stock={state.stock} feeds={state.feeds} draft={draft}
+      {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
       {page === 'Заказы' && <>
         {admin && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}

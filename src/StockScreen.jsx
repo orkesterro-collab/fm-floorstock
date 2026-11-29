@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
+import { Package, PackageOpen, Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import './stock-screen.css';
 
@@ -22,8 +22,8 @@ function StockDetails({ item, feed, today }) {
   if (reserved) names.add(reserved.warehouse);
   if (incoming) names.add(incoming.warehouse);
   return <div className="inventory-details">
-    <table className="warehouse-table" aria-label="Остатки по складам в квадратных метрах">
-      <thead><tr><th>{item.supplier ? 'Склад, м²' : 'Минск, м²'}</th><th>Свободно</th><th>Резерв</th><th>Приход</th></tr></thead>
+    <table className="warehouse-table" aria-label="Остатки по складам">
+      <thead><tr><th>{(item.supplier ? 'Склад, ' : 'Минск, ') + (item.unit || 'м²')}</th><th>Свободно</th><th>Резерв</th><th>Приход</th></tr></thead>
       <tbody>{Array.from(names, name => {
         const row = item.warehouses.find(warehouse => warehouse.name === name);
         return <tr key={name}><th scope="row">{name}</th>
@@ -49,6 +49,8 @@ function StockDetails({ item, feed, today }) {
 
 export function StockLegend() {
   const entries = [
+    [Package, 'Отгрузка только целыми упаковками или банками'],
+    [PackageOpen, 'Можно разукомплектовать: упаковки и отдельные штуки'],
     [Warehouse, 'Складской товар'],
     [Factory, 'Заказной товар — поставляем с завода под заказ'],
     [CreditCard, 'Предоплата в процентах. 0% — без предоплаты, прочерк — ставка не указана'],
@@ -65,24 +67,29 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const detailId = useId();
   const TypeIcon = { Складской: Warehouse, Заказной: Factory }[item.supplyType] || CircleHelp;
+  const ShipIcon = item.pack?.split ? PackageOpen : Package;
+  const shipLabel = item.pack?.split ? "Упаковки и штуки" : "Только упаковки";
   const paymentLabel = item.prepayment == null ? 'Предоплата не указана' : `Предоплата ${metres(item.prepayment)}%`;
   const summary = stockSummary(item, today);
   return <article className="card inventory-card">
     <h2>{item.displaySku} {item.name}</h2>
     <div className="inventory-summary">
       <div>
-        <p className="inventory-availability"><strong>{area(item.qty)}</strong> {item.supplier && 'у поставщика'}</p>
+        <p className="inventory-availability"><strong>{area(item.qty,item.unit)}</strong> {item.supplier && 'у поставщика'}</p>
         {!expanded && item.warehouses.length > 1 && <p className="inventory-shipment">
-          {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty)).join(' · ')}
+          {item.warehouses.map(warehouse => warehouse.name + ' ' + area(warehouse.qty,item.unit)).join(' · ')}
         </p>}
         {!expanded && summary && <p className="inventory-shipment">{summary}</p>}
         {!expanded && item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
       <div className="inventory-actions">
         <div className="inventory-terms">
+          <div className="stock-kind-icons">
+          {item.pack && <span role="img" aria-label={shipLabel} title={shipLabel}><ShipIcon size={17} /></span>}
           <span role="img" aria-label={item.supplyType || 'Тип не указан'} title={item.supplyType || 'Тип не указан'}>
             <TypeIcon size={18} aria-hidden="true" />
           </span>
+          </div>
           <span role="img" aria-label={paymentLabel} title={paymentLabel}>
             <CreditCard size={16} aria-hidden="true" />{item.prepayment == null ? '—' : `${metres(item.prepayment)}%`}
           </span>
@@ -94,7 +101,7 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
         </button>
         <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}
           aria-label={`${selectedQty ? 'Изменить количество в заказе' : 'Добавить в заказ'}: ${item.displaySku} ${item.name}`}>
-          {selectedQty ? <><Check size={16} aria-hidden="true" />{area(selectedQty)}</> : <Plus size={20} aria-hidden="true" />}
+          {selectedQty ? <><Check size={16} aria-hidden="true" />{area(selectedQty,item.unit)}</> : <Plus size={20} aria-hidden="true" />}
         </button>
       </div>
     </div>
@@ -104,7 +111,7 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
   </article>;
 }
 
-export default function StockScreen({ stock, feeds = {}, draft = [], onAdd, onImport }) {
+export default function StockScreen({ offline, stock, feeds = {}, draft = [], onAdd, onImport }) {
   const [query, setQuery] = useState('');
   const [minimum, setMinimum] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
@@ -116,7 +123,7 @@ export default function StockScreen({ stock, feeds = {}, draft = [], onAdd, onIm
   const minQty = Number(minimum.replace(',', '.'));
   const matches = items.filter(item => {
     const terms = [item.sku, item.displaySku, item.name, item.type, item.source].join(' ').toLocaleLowerCase('ru');
-    return validMinimum && item.qty >= minQty && words.every(word => terms.includes(word))
+    return validMinimum && (!minQty || !item.unit || item.unit === 'м²') && item.qty >= minQty && words.every(word => terms.includes(word))
       && (!availableOnly || item.qty > 0)
       && (!withSupply || Boolean(stockSummary(item, today)));
   });
@@ -144,6 +151,7 @@ export default function StockScreen({ stock, feeds = {}, draft = [], onAdd, onIm
     <div className="inventory-count"><p role="status">{matches.length} {positionLabel(matches.length)}{matches.some(item => item.exampleTerms) && ' · Примеры условий'}</p>
       {onImport && <button className="inline-link" onClick={onImport}><Upload size={16} />Загрузить CSV</button>}
     </div>
+    {offline && <p className="draft-note">Таблица недоступна. Показаны сохранённые условия.</p>}
     <div className="stock-list">
       {matches.map((item, index) => <StockCard initiallyExpanded={index === 0} key={JSON.stringify([item.source, item.sku])} item={item} today={today} feed={feeds[item.source]} onAdd={onAdd}
         selectedQty={draft.filter(row => row.sku === item.sku && row.source === item.source).reduce((sum, row) => sum + row.qty, 0)} />)}

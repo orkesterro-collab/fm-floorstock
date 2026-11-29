@@ -10,3 +10,10 @@ test('area rounds up to the permitted sale unit', () => {
   assert.deepEqual(packQuantity(59, { ...pack, split: false }), { units: 28, packs: 28, boards: 0, qty: 60.2 });
   assert.equal(fromSaleUnits(224 - 1, pack).boards, 7);
 });
+
+test('FM split-pack example and one extra piece', () => {
+  const pack = { area: 2.2, boards: 10, split: true };
+  assert.deepEqual(packQuantity(60, pack), { units: 273, packs: 27, boards: 3, qty: 60.06 });
+  assert.equal(fromSaleUnits(274, pack).qty, 60.28);
+  assert.equal(packQuantity(60, {...pack, split: false}).qty, 61.6);
+});
