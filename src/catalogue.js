@@ -1,7 +1,12 @@
 import snapshot from './catalogue-snapshot.json';
 import { useEffect, useState } from 'react';
 
-const url = 'https://docs.google.com/spreadsheets/d/1RKRkIsUV1lT_5bz9k1bSI-AMX3LeI7p-yKCNcIOn_ZE/gviz/tq?tqx=out:json&headers=1&gid=0&range=A:M';
+const url = 'https://docs.google.com/spreadsheets/d/1RKRkIsUV1lT_5bz9k1bSI-AMX3LeI7p-yKCNcIOn_ZE/gviz/tq?tqx=out:json&headers=1&gid=0&range=A:P';
+function readPrice(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const price = Number(String(value).replace(',', '.'));
+  return Number.isFinite(price) && price > 0 ? price : null;
+}
 function indexRows(rows) {
   const bySku = new Map();
   for (const row of rows) {
@@ -13,6 +18,7 @@ function indexRows(rows) {
     if (!(area > 0) || !Number.isInteger(boards) || boards < 1 || bySku.has(sku)) throw Error('Проверьте фасовку и артикулы');
     bySku.set(sku, { name: row['Товар'], type: row['Категория'], supplyType: row['Тип товара'],
       prepayment: row['Предоплата, %'] == null || row['Предоплата, %'] === '' ? null : Number(row['Предоплата, %']),
+      wholesale: readPrice(row['Опт, BYN']), promo: readPrice(row['Акция, BYN']), retail: readPrice(row['РРЦ, BYN']),
       unit: row['Базовая ед.'], exampleTerms: row['Данные'] === 'Пример',
       pack: { area, boards, split, label: row['Ед. отгрузки'] || 'уп.', piece: row['Доп. ед.'] || 'шт.', demo: row['Данные'] === 'Пример' } });
   }

@@ -209,6 +209,44 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   </form>;
 }
 
+const formatPrice = new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const priceText = price => price == null ? '—' : formatPrice.format(price);
+
+function DraftTable({ draft, stock, onEdit, onDelete }) {
+  const lines = draft.map(row => {
+    const raw = stock.find(entry => sameProduct(entry, row));
+    const product = raw && stockForDisplay(raw);
+    const base = product?.wholesale === undefined ? product?.price : product.wholesale;
+    const price = product?.promo ?? base;
+    const cents = price == null ? null : Math.round(row.qty * Math.round(price * 100));
+    return { row, product, base, price, cents };
+  });
+  const complete = lines.every(line => line.cents != null);
+  const total = complete ? lines.reduce((sum, line) => sum + line.cents, 0) / 100 : null;
+  return <table className="draft-table">
+    <caption>Цены в BYN за единицу товара</caption>
+    <thead><tr><th scope="col">Кол-во</th><th scope="col">Опт</th><th scope="col"><abbr title="Рекомендуемая розничная цена">РРЦ</abbr></th><th scope="col">Сумма</th></tr></thead>
+    {lines.map(({row, product, base, price, cents}) => {
+      const unit = row.unit || product?.unit || 'м²';
+      const available = product?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
+      return <tbody key={lineId(row)}>
+        <tr><th colSpan={4} scope="rowgroup"><div className="draft-table-heading">
+          <span>{product?.displaySku || row.displaySku || row.sku} {product?.name || row.name}</span>
+          {product && <button className="square-button" onClick={() => onEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={16}/></button>}
+          <button className="square-button" onClick={() => onDelete(row)} aria-label={'Удалить ' + row.name}><Trash2 size={16}/></button>
+        </div></th></tr>
+        <tr><td>{number(row.qty)} {unit}{row.packs != null && <small>{row.packs} {row.packLabel || 'уп.'}{row.boards > 0 && ` + ${row.boards} ${row.pieceLabel || 'шт.'}`}</small>}</td>
+          <td><strong>{priceText(price)}</strong>{product?.promo != null && <small className="draft-promo">Акция {base != null && <del>{priceText(base)}</del>}</small>}</td>
+          <td>{priceText(product?.retail)}</td><td><strong>{priceText(cents == null ? null : cents / 100)}</strong></td></tr>
+        <tr><td colSpan={4} className="draft-table-source">{row.warehouse}{row.factoryQty > 0 && ` · со склада ${number(row.stockQty || 0)} ${unit} · с завода ${number(row.factoryQty)} ${unit}`}
+          {!row.factoryQty && available < row.qty && ` · сейчас доступно ${number(available)} ${unit}`}</td></tr>
+      </tbody>;
+    })}
+    <tfoot><tr><th colSpan={3}>Итого, BYN</th><td>{priceText(total)}</td></tr>
+      {!complete && <tr><td colSpan={4}>Для части позиций оптовая цена не указана.</td></tr>}</tfoot>
+  </table>;
+}
+
 function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
   const ref = useRef(null);
   const [edit, setEdit] = useState(null);
@@ -239,20 +277,7 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
     {!chosen && <div className="sheet-content draft-content">
       <p className="draft-note">Черновик заказа сохраняется в этом браузере.</p>
       {draft.length === 0 && <div className="draft-empty"><span className="paper-driver" aria-hidden="true" /><p>Заказ пока пуст</p><small>Выберите покрытие и нажмите «В заказ».</small></div>}
-      <ul className="draft-items">{draft.map(row => {
-        const product = stock.find(entry => sameProduct(entry, row));
-        const current = product && stockForDisplay(product);
-        const available = current?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
-        return <li key={lineId(row)}>
-          <div><strong>{current?.displaySku || row.displaySku || row.sku} {current?.name || row.name}</strong>
-            <p>{row.warehouse} · {number(row.qty)} {row.unit || current?.unit || 'м²'}{row.packs != null && ` · ${row.packs} ${row.packLabel || 'уп.'}${row.boards ? ' + ' + row.boards + ' ' + (row.pieceLabel || 'шт.') : ''}`}</p>
-            {row.factoryQty > 0 && <p><strong>Поставка с завода</strong> · {number(row.factoryQty)} {row.unit || 'м²'}{row.stockQty > 0 && ` · со склада ${number(row.stockQty)} ${row.unit || 'м²'}`}</p>}
-            {!row.factoryQty && available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} {current?.unit || row.unit || 'м²'}</small>}
-          </div>
-          {current && <button className="square-button" onClick={() => setEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={17} /></button>}
-          <button className="square-button" onClick={() => deleteRow(row)} aria-label={'Удалить ' + row.name}><Trash2 size={17} /></button>
-        </li>;
-      })}</ul>
+      {draft.length > 0 && <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" type="button" onClick={onClose}>Продолжить подбор</button>
     </div>}
