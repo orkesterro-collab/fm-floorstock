@@ -1,3 +1,4 @@
+import ProductTerms from './ProductTerms';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
@@ -169,7 +170,10 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   }
 
   return <form className="sheet-content draft-content" onSubmit={submit}>
-    <h3>{item.displaySku || item.sku} {item.name}</h3>
+    <div className="draft-product-heading">
+      <h3>{item.displaySku || item.sku} {item.name}</h3>
+      <ProductTerms item={item} legend />
+    </div>
     <label className="field"><span>Склад</span>
       <span className="select-wrap"><select value={warehouse} onChange={event => selectWarehouse(event.target.value)}>
         {warehouses.map(entry => <option key={entry.name} value={entry.name} disabled={Boolean(original && entry.name !== original.warehouse && draft.some(line => sameProduct(line, item) && line.warehouse === entry.name))}>{entry.name} · доступно {number(entry.qty)} {unit}</option>)}

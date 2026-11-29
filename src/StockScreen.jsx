@@ -1,3 +1,4 @@
+import ProductTerms from './ProductTerms';
 import { useId, useMemo, useState } from 'react';
 import { Package, PackageOpen, Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
@@ -66,10 +67,6 @@ export function StockLegend() {
 function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const detailId = useId();
-  const TypeIcon = { Складской: Warehouse, Заказной: Factory }[item.supplyType] || CircleHelp;
-  const ShipIcon = item.pack?.split ? PackageOpen : Package;
-  const shipLabel = item.pack?.split ? "Упаковки и штуки" : "Только упаковки";
-  const paymentLabel = item.prepayment == null ? 'Предоплата не указана' : `Предоплата ${metres(item.prepayment)}%`;
   const summary = stockSummary(item, today);
   return <article className="card inventory-card">
     <h2>{item.displaySku} {item.name}</h2>
@@ -83,17 +80,7 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
         {!expanded && item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
       <div className="inventory-actions">
-        <div className="inventory-terms">
-          <div className="stock-kind-icons">
-          {item.pack && <span role="img" aria-label={shipLabel} title={shipLabel}><ShipIcon size={17} /></span>}
-          <span role="img" aria-label={item.supplyType || 'Тип не указан'} title={item.supplyType || 'Тип не указан'}>
-            <TypeIcon size={18} aria-hidden="true" />
-          </span>
-          </div>
-          <span role="img" aria-label={paymentLabel} title={paymentLabel}>
-            <CreditCard size={16} aria-hidden="true" />{item.prepayment == null ? '—' : `${metres(item.prepayment)}%`}
-          </span>
-        </div>
+        <ProductTerms item={item} />
         <button type="button" className="inventory-disclosure" aria-expanded={expanded} aria-controls={detailId}
           aria-label={`${expanded ? 'Скрыть' : 'Показать'} остатки по складам: ${item.displaySku} ${item.name}`}
           onClick={() => setExpanded(!expanded)}>
