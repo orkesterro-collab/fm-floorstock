@@ -10,3 +10,9 @@ body.draft-sheet-open { overflow: hidden; }
 .draft-items p { margin-top: 3px; overflow-wrap: anywhere; }
 .draft-warning { color: #595959; }
 .draft-empty { display: grid; justify-items: center; gap: 6px; padding: 16px 0; text-align: center; }
+.pack-counters { display: flex; gap: 12px; }
+.pack-counter { flex: 1; min-width: 0; display: grid; grid-template-columns: 36px minmax(2ch,1fr) 36px; align-items: end; }
+.pack-counter label { grid-column: 1 / -1; grid-row: 1; display: grid; gap: 5px; font-size: .85rem; font-weight: 600; }
+.pack-counter input { width: 100%; height: 38px; padding-inline: 36px; text-align: center; border: 1px solid var(--line); border-radius: 6px; }
+.pack-counter button { grid-row: 1; grid-column: 1; z-index: 1; height: 38px; font-size: 1.15rem; }
+.pack-counter button:last-child { grid-column: 3; }

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
+import { packQuantity, fromSaleUnits } from './pack-quantity';
 import './order-draft.css';
 
 const changed = 'fm-draft-change';
-const number = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+const number = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 10 });
 const sameProduct = (left, right) => left.sku === right.sku && left.source === right.source;
 const sameLine = (left, right) => sameProduct(left, right) && left.warehouse === right.warehouse;
 const lineId = row => JSON.stringify([row.source, row.sku, row.warehouse]);
@@ -75,6 +76,19 @@ export function useOrderDraft(userId, shopId) {
   return { draft, save, remove };
 }
 
+function Counter({ label, value, onValue, onStep, canSubtract }) {
+  return <div className="pack-counter">
+    <label><span>{label}</span>
+      <input aria-label={label} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={8}
+        placeholder="0" value={value || ''} onChange={event => {
+          if (/^\d*$/.test(event.target.value)) onValue(Number(event.target.value));
+        }} />
+    </label>
+    <button type="button" aria-label={'Убавить: ' + label} disabled={!canSubtract} onClick={() => onStep(-1)}>−</button>
+    <button type="button" aria-label={'Добавить: ' + label} onClick={() => onStep(1)}>+</button>
+  </div>;
+}
+
 function QuantityForm({ item, original, draft, save, onSaved }) {
   const previous = draft.find(row => sameProduct(row, item));
   const initialWarehouse = original?.warehouse || previous?.warehouse;
@@ -87,20 +101,38 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const [saving, setSaving] = useState(false);
   const available = warehouses.find(entry => entry.name === warehouse)?.qty || 0;
   const normalized = amount.trim().replace(',', '.');
-  const qty = Number(normalized);
+  const requested = Number(normalized);
+  const validArea = /^\d+(\.\d{1,10})?$/.test(normalized) && requested > 0;
+  const pack = item.pack;
+  function savedUnits(row) {
+    if (!pack || !Number.isInteger(row?.packs) || !Number.isInteger(row.boards)) return null;
+    const units = row.packs * (pack.split ? pack.boards : 1) + row.boards;
+    return fromSaleUnits(units, pack).qty === row.qty ? units : null;
+  }
+  const [manualUnits, setManualUnits] = useState(() => savedUnits(existing));
+  const counts = pack && (manualUnits == null ? packQuantity(validArea ? requested : 0, pack) : fromSaleUnits(manualUnits, pack));
+  const qty = counts ? counts.qty : requested;
+  const perPack = pack?.split ? pack.boards : 1;
+
+  function setUnits(value) {
+    if (!Number.isSafeInteger(value) || value < 0) return;
+    setManualUnits(value);
+    setAmount(String(fromSaleUnits(value, pack).qty).replace('.', ','));
+    setError('');
+  }
 
   function selectWarehouse(name) {
     setWarehouse(name);
     const row = draft.find(line => sameProduct(line, item) && line.warehouse === name);
-    if (!original) setAmount(row ? number(row.qty).replace(/\s/g, '') : '');
+    if (!original) { setManualUnits(savedUnits(row)); setAmount(row ? number(row.qty).replace(/\s/g, '') : ''); }
     setError('');
   }
 
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    if (!/^\d+(\.\d{1,3})?$/.test(normalized) || !Number.isFinite(qty) || qty <= 0) {
-      setError('Введите количество в м², до трёх знаков после запятой.');
+    if (!(pack ? validArea : /^\d+(\.\d{1,3})?$/.test(normalized)) || !Number.isFinite(qty) || qty <= 0) {
+      setError(pack ? 'Введите площадь или количество упаковок.' : 'Введите количество в м², до трёх знаков после запятой.');
       return;
     }
     if (qty > available) {
@@ -109,7 +141,7 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     }
     setSaving(true);
     try {
-      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, warehouse }, original);
+      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, warehouse, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
       onSaved();
     } catch (failure) {
       setError(failure.message);
@@ -127,8 +159,21 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     </label>
     <label className="field"><span>Количество, м²</span>
       <input type="text" inputMode="decimal" autoComplete="off" maxLength={16} required placeholder="0" value={amount}
-        onChange={event => { setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
+        onBlur={() => { if (counts && validArea) setUnits(counts.units); }}
+        onChange={event => { setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
     </label>
+    {pack && <>
+      <div className="pack-counters">
+        <Counter label="Упаковки" value={counts.packs} canSubtract={counts.packs > 0}
+          onValue={value => setUnits(value * perPack + counts.boards)}
+          onStep={step => setUnits(counts.units + step * perPack)} />
+        {pack.split && <Counter label="Доски" value={counts.boards} canSubtract={counts.units > 0}
+          onValue={value => setUnits(counts.packs * perPack + value)}
+          onStep={step => setUnits(counts.units + step)} />}
+      </div>
+      <p className="draft-note">{pack.demo && 'Пример · '}1 уп. = {number(pack.area)} м² · {pack.boards} досок.
+        {' '}{pack.split ? 'Можно по доскам.' : 'Только целые упаковки.'}</p>
+    </>}
     {error && <p id="draft-amount-error" className="form-error" role="alert">{error}</p>}
     <button className="primary-button" disabled={saving || available <= 0} type="submit">
       {existing || original ? 'Сохранить' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' м²' : ''}
@@ -172,7 +217,7 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
         const available = current?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
         return <li key={lineId(row)}>
           <div><strong>{current?.displaySku || row.displaySku || row.sku} {current?.name || row.name}</strong>
-            <p>{row.warehouse} · {number(row.qty)} м²</p>
+            <p>{row.warehouse} · {number(row.qty)} м²{row.packs != null && ` · ${row.packs} уп.${row.boards ? ' + ' + row.boards + ' шт.' : ''}`}</p>
             {available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} м²</small>}
           </div>
           {current && <button className="square-button" onClick={() => setEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={17} /></button>}

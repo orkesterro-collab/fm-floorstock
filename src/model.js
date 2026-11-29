@@ -24,6 +24,9 @@ export function updateDemoCatalogue(state) {
    row.supplyType = sample[1];
    row.prepayment = sample[2];
   }
+  if (!Object.hasOwn(row, 'pack') && row.exampleTerms && row.type === 'Ламинат' && sample?.[0] === row.name) {
+   row.pack = {area: 2.15, boards: 8, split: row.sku === 'EV-115', demo: true};
+  }
  }
  return state;
 }
@@ -79,7 +82,15 @@ export function apply(s,u,a){
   check(!supplyType || ['Складской','Заказной'].includes(supplyType),'Тип товара: Складской или Заказной');
   const percent = x.prepayment === undefined ? prior.get(sku)?.prepayment : x.prepayment;
   const prepayment = percent == null || percent === '' ? null : num(Number(percent),100);
-  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,supplyType,prepayment,exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+  let pack = prior.get(sku)?.pack ?? null;
+  if ([x.packarea, x.packboards, x.packsale].some(value => value != null && value !== '')) {
+   const area = Number(String(x.packarea).replace(',', '.'));
+   const boards = Number(x.packboards);
+   check(Number.isFinite(area) && area > 0 && Number.isSafeInteger(boards) && boards > 0 &&
+    ['packs','boards'].includes(x.packsale), 'Проверьте площадь пачки, количество досок и способ продажи');
+   pack = {area, boards, split: x.packsale === 'boards'};
+  }
+  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop);

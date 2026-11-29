@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { packQuantity, fromSaleUnits } from '../src/pack-quantity.js';
+
+test('area rounds up to the permitted sale unit', () => {
+  const pack = { area: 2.15, boards: 8, split: true };
+  assert.deepEqual(packQuantity(59, pack), { units: 220, packs: 27, boards: 4, qty: 59.125 });
+  assert.equal(packQuantity(60, pack).qty, 60.2);
+  assert.equal(packQuantity(59.125, pack).units, 220);
+  assert.deepEqual(packQuantity(59, { ...pack, split: false }), { units: 28, packs: 28, boards: 0, qty: 60.2 });
+  assert.equal(fromSaleUnits(224 - 1, pack).boards, 7);
+});
