@@ -76,16 +76,15 @@ export function useOrderDraft(userId, shopId) {
   return { draft, save, remove };
 }
 
-function Counter({ label, value, onValue, onStep, canSubtract }) {
+function Counter({ label, value, onValue, onStep, canSubtract, disabled = false, modeControl }) {
   return <div className="pack-counter">
-    <label><span>{label}</span>
-      <input aria-label={label} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={8}
+    <div className="counter-heading">{modeControl}<span>{label}</span></div>
+      <input disabled={disabled} aria-label={label} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={8}
         placeholder="0" value={value || ''} onChange={event => {
           if (/^\d*$/.test(event.target.value)) onValue(Number(event.target.value));
         }} />
-    </label>
-    <button type="button" aria-label={'Убавить: ' + label} disabled={!canSubtract} onClick={() => onStep(-1)}>−</button>
-    <button type="button" aria-label={'Добавить: ' + label} onClick={() => onStep(1)}>+</button>
+    <button type="button" aria-label={'Убавить: ' + label} disabled={disabled || !canSubtract} onClick={() => onStep(-1)}>−</button>
+    <button disabled={disabled} type="button" aria-label={'Добавить: ' + label} onClick={() => onStep(1)}>+</button>
   </div>;
 }
 
@@ -104,7 +103,9 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const requested = Number(normalized);
   const validArea = /^\d+(\.\d{1,10})?$/.test(normalized) && requested > 0;
   const unit = item.unit || 'м²';
-  const pack = item.pack;
+  const [wholeOnly, setWholeOnly] = useState(() => !existing?.boards);
+  const intendedQty = useRef(existing?.qty ?? 0);
+  const pack = useMemo(() => item.pack && {...item.pack, split: item.pack.split && !wholeOnly}, [item.pack, wholeOnly]);
   const packLabel = pack?.label || 'уп.';
   const pieceLabel = pack?.piece || 'шт.';
   function savedUnits(row) {
@@ -117,8 +118,9 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const qty = counts ? counts.qty : requested;
   const perPack = pack?.split ? pack.boards : 1;
 
-  function setUnits(value) {
+  function setUnits(value, manual = true) {
     if (!Number.isSafeInteger(value) || value < 0) return;
+    if (manual) intendedQty.current = fromSaleUnits(value, pack).qty;
     setManualUnits(value);
     setAmount(String(fromSaleUnits(value, pack).qty).replace('.', ','));
     setError('');
@@ -127,14 +129,23 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   // Wait for a pause so typing “60” does not convert the first “6” mid-entry.
   useEffect(() => {
     if (!counts || !validArea || manualUnits != null || amount.endsWith(',') || amount.endsWith('.')) return;
-    const timer = setTimeout(() => setUnits(counts.units), 500);
+    const timer = setTimeout(() => setUnits(counts.units, false), 500);
     return () => clearTimeout(timer);
   }, [amount, manualUnits, counts?.units, validArea, pack]);
+
+  function changeMode(checked) {
+    const nextPack = {...item.pack, split: !checked};
+    const next = packQuantity(intendedQty.current, nextPack);
+    setWholeOnly(checked);
+    setManualUnits(next.units);
+    setAmount(next.qty ? String(next.qty).replace('.', ',') : '');
+    setError('');
+  }
 
   function selectWarehouse(name) {
     setWarehouse(name);
     const row = draft.find(line => sameProduct(line, item) && line.warehouse === name);
-    if (!original) { setManualUnits(savedUnits(row)); setAmount(row ? number(row.qty).replace(/\s/g, '') : ''); }
+    if (!original) { intendedQty.current = row?.qty ?? 0; setWholeOnly(!row?.boards); setManualUnits(null); setAmount(row ? number(row.qty).replace(/\s/g, '') : ''); }
     setError('');
   }
 
@@ -169,17 +180,19 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     </label>
     <label className="field"><span>Количество, {unit}</span>
       <input type="text" inputMode="decimal" autoComplete="off" maxLength={16} required placeholder="0" value={amount}
-        onBlur={() => { if (counts && validArea) setUnits(counts.units); }}
-        onChange={event => { setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
+        onBlur={() => { if (counts && validArea) setUnits(counts.units, false); }}
+        onChange={event => { intendedQty.current = Number(event.target.value.replace(',', '.')) || 0; setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
     </label>
     {pack && <>
       <div className="pack-counters">
+        {item.pack.split && <Counter label={pieceLabel} value={counts.boards} disabled={wholeOnly} canSubtract={counts.units > 0}
+          modeControl={<label className="pack-mode"><input type="checkbox" checked={wholeOnly}
+            onChange={event => changeMode(event.target.checked)} />Кратно упаковкам</label>}
+          onValue={value => setUnits(counts.packs * perPack + value)}
+          onStep={step => setUnits(counts.units + step)} />}
         <Counter label={packLabel} value={counts.packs} canSubtract={counts.packs > 0}
           onValue={value => setUnits(value * perPack + counts.boards)}
           onStep={step => setUnits(counts.units + step * perPack)} />
-        {pack.split && <Counter label={pieceLabel} value={counts.boards} canSubtract={counts.units > 0}
-          onValue={value => setUnits(counts.packs * perPack + value)}
-          onStep={step => setUnits(counts.units + step)} />}
       </div>
       <p className="draft-note">{pack.demo && 'Пример · '}1 {packLabel} = {number(pack.area)} {unit}{pack.split && ` · 1 ${pieceLabel} = ${number(pack.area / pack.boards)} ${unit}`}.</p>
     </>}
