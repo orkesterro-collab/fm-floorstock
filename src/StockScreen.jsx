@@ -63,6 +63,10 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
         {!expanded && item.supplier && <p className="inventory-shipment">{item.source}</p>}
       </div>
       <div className="inventory-actions">
+        <div className="inventory-terms">
+          <strong>{item.supplyType || 'Тип не указан'}</strong>
+          <span>{item.prepayment == null ? 'Предоплата —' : item.prepayment === 0 ? 'Без предоплаты' : `Предоплата ${metres(item.prepayment)}%`}</span>
+        </div>
         <button type="button" className="inventory-disclosure" aria-expanded={expanded} aria-controls={detailId}
           aria-label={`${expanded ? 'Скрыть' : 'Показать'} остатки по складам: ${item.displaySku} ${item.name}`}
           onClick={() => setExpanded(!expanded)}>
@@ -117,7 +121,7 @@ export default function StockScreen({ stock, feeds = {}, draft = [], onAdd, onIm
       <button type="button" aria-pressed={availableOnly} onClick={() => setAvailableOnly(!availableOnly)}>{availableOnly && <Check size={14} />}В наличии</button>
       <button type="button" aria-pressed={withSupply} onClick={() => setWithSupply(!withSupply)}>{withSupply && <Check size={14} />}С поступлением</button>
     </div>
-    <div className="inventory-count"><p role="status">{matches.length} {positionLabel(matches.length)}</p>
+    <div className="inventory-count"><p role="status">{matches.length} {positionLabel(matches.length)}{matches.some(item => item.exampleTerms) && ' · Примеры условий'}</p>
       {onImport && <button className="inline-link" onClick={onImport}><Upload size={16} />Загрузить CSV</button>}
     </div>
     <div className="stock-list">

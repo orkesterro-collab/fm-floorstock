@@ -102,6 +102,8 @@
 .inventory-availability { font-size: .83rem; }
 .inventory-availability strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
 .inventory-actions { display: flex; align-items: center; gap: 4px; }
+.inventory-terms { display: grid; text-align: right; font-size: .75rem; line-height: 1.2; color: var(--muted); }
+.inventory-terms strong { color: var(--ink, #333); }
 .inventory-disclosure {
   display: grid;
   place-items: center;

@@ -7,6 +7,24 @@ export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2}
 export function updateDemoCatalogue(state) {
  const legacy = state.stock.find(item => item.source === '1С УТ · Минск' && item.sku === 'EV-101' && item.name === 'Дуб Вирдия светлый');
  if (legacy) Object.assign(legacy, {sku:'3456', name:'Spc Floor Granit Дуб мироока', type:'SPC'});
+ // Illustrative terms for the built-in demo catalogue, including saved demo sessions.
+ const samples = {
+  '3456': ['Spc Floor Granit Дуб мироока','Складской',50],
+  'PP-208': ['Дуб натуральный','Складской',0],
+  'AF-304': ['Дуб Лаунж','Складской',25],
+  'EV-115': ['Дуб дымчатый','Складской',0],
+  'PP-220': ['Дуб жемчужный','Складской',75],
+  'AF-312': ['Травертин светлый','Складской',50],
+  'EV-101': ['Дуб Вирдия светлый','Заказной',100],
+ };
+ for (const row of state.stock) {
+  const sample = samples[row.sku];
+  if (!Object.hasOwn(row, 'supplyType') && ['1С УТ · Минск','Поставщик · Север'].includes(row.source) && sample?.[0] === row.name) {
+   row.exampleTerms = true;
+   row.supplyType = sample[1];
+   row.prepayment = sample[2];
+  }
+ }
  return state;
 }
 export function demo(){
@@ -54,7 +72,15 @@ export function apply(s,u,a){
  if(a.type==='publish'){check(admin&&categories.includes(a.kind),'Нет доступа');const url=a.url?new URL(a.url):null;check(!url||url.protocol==='https:','Укажите ссылку HTTPS');check(a.kind!=='Сертификаты'||url,'Добавьте ссылку на сертификат');s.posts.unshift({id:demoId(),kind:a.kind,title:word(a.title),body:word(a.body,10000),url:url?.href||'',date:new Date().toISOString().slice(0,10)});return}
  if(a.type==='stock'){
  check(admin&&Array.isArray(a.rows)&&a.rows.length>0&&a.rows.length<=2000,'Нужен файл с 1–2000 строками');const source=word(a.source);const keys=new Set();
- const rows=a.rows.map(x=>{const sku=word(x.sku);check(!keys.has(sku),'Повтор артикула '+sku);keys.add(sku);return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source}});
+ const prior = new Map(s.stock.filter(row => row.source === source).map(row => [row.sku,row]));
+ const rows=a.rows.map(x=>{
+  const sku=word(x.sku);check(!keys.has(sku),'Повтор артикула '+sku);keys.add(sku);
+  const supplyType = x.supplytype ?? prior.get(sku)?.supplyType ?? null;
+  check(!supplyType || ['Складской','Заказной'].includes(supplyType),'Тип товара: Складской или Заказной');
+  const percent = x.prepayment === undefined ? prior.get(sku)?.prepayment : x.prepayment;
+  const prepayment = percent == null || percent === '' ? null : num(Number(percent),100);
+  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,supplyType,prepayment,exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+ });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop);
  check(shop&&(!o.seller||s.people.some(x=>x.id===o.seller&&x.shop===o.shop)),'Проверьте магазин и код сотрудника');
