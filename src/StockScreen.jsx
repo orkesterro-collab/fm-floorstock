@@ -99,7 +99,7 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
           onClick={() => setExpanded(!expanded)}>
           <ChevronDown size={20} aria-hidden="true" />
         </button>
-        <button type="button" className="inventory-add" disabled={item.qty <= 0 && !selectedQty} onClick={() => onAdd(item)}
+        <button type="button" className="inventory-add" onClick={() => onAdd(item)}
           aria-label={`${selectedQty ? 'Изменить количество в заказе' : 'Добавить в заказ'}: ${item.displaySku} ${item.name}`}>
           {selectedQty ? <><Check size={16} aria-hidden="true" />{area(selectedQty,item.unit)}</> : <Plus size={20} aria-hidden="true" />}
         </button>

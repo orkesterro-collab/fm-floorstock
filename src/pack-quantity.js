@@ -15,3 +15,13 @@ export function fromSaleUnits(units, pack) {
     qty: Number((units * pack.area / perPack).toFixed(10)),
   };
 }
+
+export function fulfillment(qty, available, pack) {
+  if (qty <= available) return {stockQty: qty, factoryQty: 0};
+  let stockQty = Math.max(0, available);
+  if (pack && stockQty > 0) {
+    const next = packQuantity(stockQty, pack);
+    stockQty = next.qty <= stockQty ? next.qty : fromSaleUnits(Math.max(0, next.units - 1), pack).qty;
+  }
+  return {stockQty, factoryQty: Number((qty - stockQty).toFixed(10))};
+}

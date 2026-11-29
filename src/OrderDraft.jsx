@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
-import { packQuantity, fromSaleUnits } from './pack-quantity';
+import { packQuantity, fromSaleUnits, fulfillment } from './pack-quantity';
 import './order-draft.css';
 
 const changed = 'fm-draft-change';
@@ -116,6 +116,7 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const [manualUnits, setManualUnits] = useState(() => savedUnits(existing));
   const counts = pack && (manualUnits == null ? packQuantity(validArea ? requested : 0, pack) : fromSaleUnits(manualUnits, pack));
   const qty = counts ? counts.qty : requested;
+  const {stockQty, factoryQty} = fulfillment(qty, available, pack);
   const perPack = pack?.split ? pack.boards : 1;
 
   function setUnits(value, manual = true) {
@@ -156,13 +157,9 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
       setError('Введите количество в ' + unit + ' или число единиц отгрузки.');
       return;
     }
-    if (qty > available) {
-      setError('На выбранном складе доступно ' + number(available) + ' ' + unit + '.');
-      return;
-    }
     setSaving(true);
     try {
-      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
+      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
       onSaved();
     } catch (failure) {
       setError(failure.message);
@@ -196,8 +193,13 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
       </div>
       <p className="draft-note">{pack.demo && 'Пример · '}1 {packLabel} = {number(pack.area)} {unit}{pack.split && ` · 1 ${pieceLabel} = ${number(pack.area / pack.boards)} ${unit}`}.</p>
     </>}
+    {factoryQty > 0 && <section className="draft-supply" role="status">
+      <strong>Поставка с завода</strong>
+      <p>На выбранном складе {number(available)} {unit}. В заказе {number(qty)} {unit}.</p>
+      <p>{stockQty > 0 ? `Со склада — ${number(stockQty)} ${unit}. С завода — ${number(factoryQty)} ${unit}.` : 'Весь объём — с завода.'}</p>
+    </section>}
     {error && <p id="draft-amount-error" className="form-error" role="alert">{error}</p>}
-    <button className="primary-button" disabled={saving || available <= 0} type="submit">
+    <button className="primary-button" disabled={saving} type="submit">
       {existing || original ? 'Сохранить' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' ' + unit : ''}
     </button>
   </form>;
@@ -240,7 +242,8 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
         return <li key={lineId(row)}>
           <div><strong>{current?.displaySku || row.displaySku || row.sku} {current?.name || row.name}</strong>
             <p>{row.warehouse} · {number(row.qty)} {row.unit || current?.unit || 'м²'}{row.packs != null && ` · ${row.packs} ${row.packLabel || 'уп.'}${row.boards ? ' + ' + row.boards + ' ' + (row.pieceLabel || 'шт.') : ''}`}</p>
-            {available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} {current?.unit || row.unit || 'м²'}</small>}
+            {row.factoryQty > 0 && <p><strong>Поставка с завода</strong> · {number(row.factoryQty)} {row.unit || 'м²'}{row.stockQty > 0 && ` · со склада ${number(row.stockQty)} ${row.unit || 'м²'}`}</p>}
+            {!row.factoryQty && available < row.qty && <small className="draft-warning">Сейчас доступно {number(available)} {current?.unit || row.unit || 'м²'}</small>}
           </div>
           {current && <button className="square-button" onClick={() => setEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={17} /></button>}
           <button className="square-button" onClick={() => deleteRow(row)} aria-label={'Удалить ' + row.name}><Trash2 size={17} /></button>
