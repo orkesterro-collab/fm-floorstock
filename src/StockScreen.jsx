@@ -1,6 +1,6 @@
 import ProductTerms from './ProductTerms';
 import { useId, useMemo, useState } from 'react';
-import { Package, PackageOpen, Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, Plus, Search, Upload, X } from 'lucide-react';
+import { Package, PackageOpen, Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import './stock-screen.css';
 
@@ -16,7 +16,7 @@ function positionLabel(n) {
   return 'позиций';
 }
 
-function StockDetails({ item, feed, today }) {
+function StockDetails({ item, feed, today, onAsk }) {
   const { reserved, factory, incoming } = item;
   const updated = Date.parse(feed);
   const names = new Set(item.warehouses.map(row => row.name));
@@ -45,6 +45,9 @@ function StockDetails({ item, feed, today }) {
     <div className="warehouse-foot">{factory?.note && <span>{factory.note}</span>}
       {Number.isFinite(updated) && <span>Обновлено {timestamp.format(updated)}</span>}
     </div>
+    <div className="inventory-inquiry"><button type="button" className="inquiry-button" aria-haspopup="dialog" onClick={() => onAsk(item)}>
+      <MessageSquare size={16} aria-hidden="true" />Запрос логисту
+    </button></div>
   </div>;
 }
 
@@ -64,7 +67,7 @@ export function StockLegend() {
     <li key={label}><Icon size={20} aria-hidden="true" /><span>{label}</span></li>)}</ul>;
 }
 
-function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded }) {
+function StockCard({ item, feed, selectedQty, onAdd, onAsk, today, initiallyExpanded }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const detailId = useId();
   const summary = stockSummary(item, today);
@@ -93,12 +96,12 @@ function StockCard({ item, feed, selectedQty, onAdd, today, initiallyExpanded })
       </div>
     </div>
     <div id={detailId} hidden={!expanded}>
-      {expanded && <StockDetails item={item} feed={feed} today={today} />}
+      {expanded && <StockDetails item={item} feed={feed} today={today} onAsk={onAsk} />}
     </div>
   </article>;
 }
 
-export default function StockScreen({ offline, stock, feeds = {}, draft = [], onAdd, onImport }) {
+export default function StockScreen({ offline, stock, feeds = {}, draft = [], onAdd, onAsk, onInquiries, onImport }) {
   const [query, setQuery] = useState('');
   const [minimum, setMinimum] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
@@ -136,11 +139,12 @@ export default function StockScreen({ offline, stock, feeds = {}, draft = [], on
       <button type="button" aria-pressed={withSupply} onClick={() => setWithSupply(!withSupply)}>{withSupply && <Check size={14} />}С поступлением</button>
     </div>
     <div className="inventory-count"><p role="status">{matches.length} {positionLabel(matches.length)}{matches.some(item => item.exampleTerms) && ' · Примеры условий'}</p>
-      {onImport && <button className="inline-link" onClick={onImport}><Upload size={16} />Загрузить CSV</button>}
+      {onImport ? <button className="inline-link" onClick={onImport}><Upload size={16} />Загрузить CSV</button>
+        : <button className="inline-link" onClick={onInquiries}>Мои запросы</button>}
     </div>
     {offline && <p className="draft-note">Таблица недоступна. Показаны сохранённые условия.</p>}
     <div className="stock-list">
-      {matches.map((item, index) => <StockCard initiallyExpanded={index === 0} key={JSON.stringify([item.source, item.sku])} item={item} today={today} feed={feeds[item.source]} onAdd={onAdd}
+      {matches.map((item, index) => <StockCard initiallyExpanded={index === 0} key={JSON.stringify([item.source, item.sku])} item={item} today={today} feed={feeds[item.source]} onAdd={onAdd} onAsk={onAsk}
         selectedQty={draft.filter(row => row.sku === item.sku && row.source === item.source).reduce((sum, row) => sum + row.qty, 0)} />)}
     </div>
     {!matches.length && <div className="card inventory-empty"><Layers size={26} /><h2>Покрытия не найдены</h2>

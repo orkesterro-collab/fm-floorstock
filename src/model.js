@@ -1,6 +1,7 @@
+import { canSeeInquiry } from './inquiries.js';
 export const statuses=['Принят','Комплектуется','Готов к выдаче','Отгружен','Отменён','Возврат'];
 export const categories=['Новости','Обучение','Сертификаты'];
-export const empty=()=>({shops:[],people:[],stock:[],orders:[],plans:{},posts:[],feeds:{}});
+export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
 export const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','');
 export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -46,9 +47,12 @@ export function demo(){
  s.feeds=Object.fromEntries([...new Set(s.stock.map(x=>x.source))].map(k=>[k,new Date().toISOString()]));return updateDemoCatalogue(s);
 }
 export function visible(s,user){
- check(user&&['admin','director','seller'].includes(user.role),'Нет доступа');
+ check(user&&['admin','logist','director','seller'].includes(user.role),'Нет доступа');
+ const inquiries=(s.inquiries || []).filter(row=>canSeeInquiry(row,user));
+ if(user.role==='logist')return {...empty(),inquiries,user,
+  shops:s.shops.map(({id,name})=>({id,name})),people:s.people.map(({id,name})=>({id,name}))};
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
- return {...s,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
+ return {...s,inquiries,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
  orders:s.orders.filter(x=>admin||(x.shop===shop&&(director||x.seller===user.id))),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
 }
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -58,7 +62,7 @@ const fixed=(v,ds)=>{num(v);return Number(v.toFixed(ds))};
 const validMonth=v=>/^\d{4}-(0[1-9]|1[012])$/.test(v);
 const validDate=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const date=new Date(v+'T12:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===v};
 // Local demo identifiers only. getRandomValues also works when HTTP hides randomUUID.
-const demoId=()=>{
+export const demoId=()=>{
  const c=globalThis.crypto;if(typeof c.randomUUID==='function')return c.randomUUID();
  const bytes=c.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
  const hex=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
@@ -100,7 +104,10 @@ export function apply(s,u,a){
  check(!['Отгружен','Возврат'].includes(o.status)||validDate(o.saleDate),'Укажите дату реализации');
  const id=word(o.id), idx=s.orders.findIndex(x=>x.id===id&&x.shop===o.shop);
  if(idx>=0&&s.orders[idx].revision>=o.revision)return;
- const row={id,shop:o.shop,seller:o.seller||'',sku:word(o.sku),name:word(o.name),qty:fixed(o.qty,3),amount:fixed(o.amount,2),status:o.status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ const previous=s.orders[idx];
+ const unpriced=previous?.inquiryId && o.amount==null;
+ check(!unpriced||!['Отгружен','Возврат'].includes(o.status),'Укажите сумму перед отгрузкой');
+ const row={...previous,id,shop:o.shop,seller:o.seller||'',sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3),amount:unpriced?null:fixed(o.amount,2),status:o.status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
  if(idx<0)s.orders.push(row);else s.orders[idx]=row;return}
  throw Error('Неизвестное действие')
 }

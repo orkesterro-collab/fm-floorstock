@@ -1,0 +1,145 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, MessageSquare, X } from 'lucide-react';
+import { area } from './stock-view';
+import { isPendingInquiry, minskDay, orderPrice, replyLabels } from './inquiries';
+import './inquiries.css';
+
+const dateLabel = value => value ? value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4) : '';
+const createdDate = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Minsk' });
+const cash = value => value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' BYN';
+
+function statusLabel(row) {
+  if (row.orderId) return 'Заказ оформлен';
+  if (!row.reply) return 'Ждёт ответа';
+  return row.reply.kind === 'checking' ? 'В работе' : 'Есть ответ';
+}
+
+function RequestDetails({ row }) {
+  return <div className="inquiry-details">
+    {(row.qty != null || row.neededOn) && <p>{[
+      row.qty != null && area(row.qty, row.unit),
+      row.neededOn && 'к ' + dateLabel(row.neededOn),
+    ].filter(Boolean).join(' ')}</p>}
+    {row.comment && <p className="inquiry-text">{row.comment}</p>}
+  </div>;
+}
+
+function ReplyDetails({ reply, unit }) {
+  return <div className="inquiry-response">
+    <strong>{reply.kind === 'message' ? 'Ответ логиста' : replyLabels[reply.kind]}</strong>
+    {reply.kind === 'available' && <p>{area(reply.qty, unit)} к {dateLabel(reply.deliveryOn)}</p>}
+    {reply.kind === 'checking' && <p>Ответ до {dateLabel(reply.answerBy)}</p>}
+    {reply.comment && <p className="inquiry-text">{reply.comment}</p>}
+  </div>;
+}
+
+export function InquiryList({ rows, staff, shops, people, onReply, onConvert, onOrder, onStock }) {
+  const [filter, setFilter] = useState('all');
+  const pending = rows.filter(isPendingInquiry);
+  const filtered = rows.filter(row => filter === 'all' || isPendingInquiry(row) === (filter === 'pending'));
+  if (staff) filtered.sort((a, b) => Number(isPendingInquiry(b)) - Number(isPendingInquiry(a)) || a.createdAt.localeCompare(b.createdAt));
+  return <section className="inquiries-page" aria-label={staff ? 'Входящие запросы логисту' : 'Запросы партнёра'}>
+    {rows.length > 0 && <div className="inquiry-filters" aria-label="Статус запроса">
+      {[['all', 'Все', rows.length], ['pending', 'В работе', pending.length], ['answered', 'С ответом', rows.length - pending.length]].map(([key, title, count]) =>
+        <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{title} <span>{count}</span></button>)}
+    </div>}
+    {filtered.map(row => <article className="card inquiry-card" key={row.id}>
+      <div className="inquiry-card-top"><span>Запрос № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span><span className="inquiry-status">{statusLabel(row)}</span></div>
+      <h2>{row.sku} {row.name}</h2>
+      {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
+      {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
+      <RequestDetails row={row} />
+      {row.reply && <ReplyDetails reply={row.reply} unit={row.unit} />}
+      {staff && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{isPendingInquiry(row) ? 'Ответить' : 'Изменить ответ'}</button>}
+      {!staff && !row.orderId && row.reply?.kind === 'available' && row.reply.deliveryOn >= minskDay() &&
+        <button className="primary-button" onClick={() => onConvert(row)}>Оформить заказ</button>}
+      {!staff && !row.orderId && row.reply?.kind === 'available' && row.reply.deliveryOn < minskDay() && <p className="inquiry-by">Согласованный срок прошёл. Новый срок можно уточнить из карточки товара.</p>}
+      {row.orderId && (staff ? <p className="inquiry-order-id"><Check size={16} />Заказ {row.orderId}</p>
+        : <button className="inquiry-button" onClick={() => onOrder(row)}>Открыть заказ {row.orderId}</button>)}
+    </article>)}
+    {!filtered.length && <div className="empty-state"><MessageSquare size={28} aria-hidden="true" />
+      <h3>{rows.length ? 'Таких запросов пока нет' : staff ? 'Входящих запросов пока нет' : 'У вас пока нет запросов'}</h3>
+      {!staff && !rows.length && <><p>Раскройте товар в остатках и нажмите «Запрос логисту».</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
+    </div>}
+  </section>;
+}
+
+function QuantityField({ unit, initial, required = false }) {
+  return <label className="field"><span>Количество, {unit}</span>
+    <input name="qty" inputMode="decimal" type="text" maxLength={20} placeholder="Например, 40" required={required} defaultValue={initial ?? ''} />
+  </label>;
+}
+
+function CalendarField({ label, name, initial, required = false }) {
+  return <label className="field"><span>{label}</span>
+    <input name={name} type="date" min={minskDay()} defaultValue={initial || ''} required={required} />
+  </label>;
+}
+
+function CommentField({ isReply, required = false, initial = '' }) {
+  return <label className="field"><span>{isReply ? 'Комментарий логиста' : 'Комментарий'}</span>
+    <textarea name="comment" rows={3} maxLength={1200} required={required} defaultValue={initial}
+      placeholder={isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь'} /></label>;
+}
+
+function ReplyForm({ row }) {
+  const previous = row.reply;
+  const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn ? 'available' : 'message'));
+  return <>
+    <RequestDetails row={row} />
+    <label className="field"><span>Ответ логиста</span>
+      <span className="select-wrap"><select name="kind" aria-label="Ответ логиста" value={kind} onChange={event => setKind(event.target.value)}>
+        {Object.entries(replyLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select><ChevronDown size={18} aria-hidden="true" /></span>
+    </label>
+    {kind === 'available' && <div className="inquiry-fields">
+      <QuantityField unit={row.unit} required initial={previous?.qty ?? row.qty} />
+      <CalendarField label="Дата поставки" name="deliveryOn" initial={previous?.deliveryOn} required />
+    </div>}
+    {kind === 'checking' && <CalendarField label="Когда дадите ответ?" name="answerBy" initial={previous?.answerBy} required />}
+    <CommentField isReply required={kind === 'message'} initial={previous?.comment} />
+  </>;
+}
+
+export function InquirySheet({ panel, product, onClose, onSubmit }) {
+  const ref = useRef(null), submitting = useRef(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { mode, item, row } = panel;
+  const title = { ask: 'Запрос логисту', reply: 'Ответ на запрос', convert: 'Заказ по запросу' }[mode];
+  const unit = (row || item).unit || 'м²';
+  const price = orderPrice(product);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    document.body.classList.add('draft-sheet-open');
+    return () => { dialog.close(); document.body.classList.remove('draft-sheet-open'); };
+  }, []);
+  async function submit(event) {
+    event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true; setBusy(true); setError('');
+    try { await onSubmit(Object.fromEntries(new FormData(event.currentTarget))); }
+    catch (failure) { setError(failure.message || 'Не удалось сохранить. Попробуйте ещё раз.'); }
+    finally { submitting.current = false; setBusy(false); }
+  }
+  function close() { if (!submitting.current) onClose(); }
+  return <dialog className="bottom-sheet" ref={ref} aria-labelledby="inquiry-title"
+    onCancel={event => { event.preventDefault(); close(); }}
+    onClick={event => { if (event.target === ref.current && event.clientY < ref.current.getBoundingClientRect().top) close(); }}>
+    <div className="sheet-grip" aria-hidden="true" />
+    <header className="sheet-heading"><h2 id="inquiry-title">{title}</h2>
+      <button className="square-button" type="button" autoFocus disabled={busy} onClick={close} aria-label="Закрыть окно"><X size={20} /></button></header>
+    <form className="sheet-content inquiry-form" onSubmit={submit}>
+      <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3>{(row || item).sku} {(row || item).name}</h3></div>
+      {mode === 'ask' && <><div className="inquiry-fields"><QuantityField unit={unit} />
+        <CalendarField label="К какой дате нужен товар?" name="neededOn" /></div><CommentField />
+        <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
+      {mode === 'reply' && <ReplyForm row={row} />}
+      {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} />
+        <dl className="detail-list"><div><dt>Опт за {unit}</dt><dd>{price == null ? 'Уточняется' : cash(price)}</dd></div>
+          <div><dt>Сумма заказа</dt><dd>{price == null ? 'Уточняется' : cash(Math.round(row.reply.qty * Math.round(price * 100)) / 100)}</dd></div></dl></>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : { ask: 'Отправить запрос', reply: 'Отправить ответ', convert: 'Подтвердить заказ' }[mode]}</button>
+    </form>
+  </dialog>;
+}

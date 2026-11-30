@@ -1,0 +1,125 @@
+const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
+export const minskDay = (now = new Date()) => calendar.format(now);
+
+export const replyLabels = {
+  checking: 'Уточняю у поставщика',
+  available: 'Можем поставить',
+  unavailable: 'Поставить не можем',
+  message: 'Ответ на вопрос',
+};
+
+function requireValue(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function quantity(value) {
+  if (value == null || value === '') return null;
+  const normalized = String(value).trim().replace(',', '.');
+  const number = Number(normalized);
+  requireValue(/^\d+(\.\d{1,10})?$/.test(normalized) && number > 0 && number <= 1e9,
+    'Введите количество больше нуля, например 24,5.');
+  return number;
+}
+
+function date(value, today) {
+  if (!value) return '';
+  const parsed = new Date(value + 'T12:00:00Z');
+  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(parsed.getTime())
+    && parsed.toISOString().slice(0, 10) === value && value >= today, 'Выберите сегодняшнюю или будущую дату.');
+  return value;
+}
+
+function note(value) {
+  const result = String(value ?? '').trim();
+  requireValue(result.length <= 1200, 'Сократите комментарий до 1200 символов.');
+  return result;
+}
+
+export function inquiryFields(values, today = minskDay()) {
+  const qty = quantity(values.qty), neededOn = date(values.neededOn, today), comment = note(values.comment);
+  requireValue(qty != null || neededOn || comment, 'Укажите количество, выберите дату или напишите вопрос.');
+  return { qty, neededOn, comment };
+}
+
+export function replyFields(values, today = minskDay()) {
+  const kind = values.kind, comment = note(values.comment);
+  requireValue(Object.hasOwn(replyLabels, kind), 'Выберите вариант ответа.');
+  if (kind === 'available') {
+    const qty = quantity(values.qty), deliveryOn = date(values.deliveryOn, today);
+    requireValue(qty && deliveryOn, 'Укажите доступное количество и дату поставки.');
+    return { kind, qty, deliveryOn, comment };
+  }
+  if (kind === 'checking') {
+    const answerBy = date(values.answerBy, today);
+    requireValue(answerBy, 'Укажите, к какой дате будет ответ.');
+    return { kind, answerBy, comment };
+  }
+  requireValue(kind !== 'message' || comment, 'Напишите ответ на вопрос.');
+  return { kind, comment };
+}
+
+export function canSeeInquiry(row, user) {
+  return user.role === 'logist' || user.role === 'admin' ||
+    (row.shop === user.shop && (user.role === 'director' || row.author === user.id));
+}
+
+export const isPendingInquiry = row => !row.reply || row.reply.kind === 'checking';
+
+export function orderPrice(product) {
+  return product?.promo ?? (product?.wholesale === undefined ? product?.price : product.wholesale) ?? null;
+}
+
+// All mutations run on the newest cabinet snapshot under the same storage lock.
+export function updateInquiry(state, user, action, productTerms, now = new Date()) {
+  const today = minskDay(now);
+  const rows = state.inquiries ?? [];
+  const row = rows.find(request => request.id === action.id);
+  const staff = user.role === 'logist' || user.role === 'admin';
+  if (action.type === 'ask') {
+    const shopId = user.role === 'admin' ? action.shop : user.shop;
+    requireValue(user.role !== 'logist' && state.shops.some(shop => shop.id === shopId), 'Отправьте запрос из кабинета партнёра.');
+    if (row) {
+      requireValue(row.author === user.id && row.shop === shopId, 'Не удалось отправить запрос.');
+      return row;
+    }
+    const product = state.stock.find(item => item.sku === action.sku && item.source === action.source);
+    requireValue(product, 'Позиция больше не найдена в каталоге.');
+    const fields = inquiryFields(action, today);
+    const next = {
+      id: action.id, number: rows.reduce((last, entry) => Math.max(last, entry.number), 0) + 1,
+      sku: product.sku, source: product.source, name: productTerms?.name || product.name,
+      unit: productTerms?.unit || product.unit || 'м²', shop: shopId, author: user.id,
+      ...fields, createdAt: now.toISOString(), revision: 1, reply: null, orderId: '',
+    };
+    state.inquiries = [next, ...rows];
+    return next;
+  }
+  requireValue(row && canSeeInquiry(row, user), 'Запрос не найден.');
+  if (action.type === 'reply') {
+    requireValue(staff, 'Ответ доступен логисту.');
+    requireValue(!row.orderId && row.revision === action.revision, 'Запрос обновился. Откройте его ещё раз.');
+    row.reply = { ...replyFields(action, today), answeredAt: now.toISOString() };
+    row.revision++;
+    return row;
+  }
+  requireValue(action.type === 'convert' && !staff, 'Оформление доступно партнёру.');
+  if (row.orderId) return row;
+  requireValue(row.reply?.kind === 'available' && row.revision === action.revision, 'Проверьте актуальный ответ логиста.');
+  requireValue(row.reply.deliveryOn >= today, 'Согласованная дата уже прошла. Уточните у логиста новый срок.');
+  const current = state.stock.find(item => item.sku === row.sku && item.source === row.source);
+  const price = orderPrice(current && { ...current, ...productTerms });
+  const base = 'ЗЛ-' + String(row.number).padStart(4, '0');
+  let id = base;
+  for (let suffix = 2; state.orders.some(order => order.shop === row.shop && order.id === id); suffix++) id = base + '-' + suffix;
+  const { qty, deliveryOn } = row.reply;
+  state.orders.push({
+    id, shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
+    sku: row.sku, source: row.source, name: row.name, unit: row.unit,
+    qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
+    unitPrice: price, status: 'Принят', date: today, saleDate: '', revision: 1,
+    inquiryId: row.id, inquiryNumber: row.number, deliveryOn,
+  });
+  row.orderId = id;
+  row.revision++;
+  return row;
+}
