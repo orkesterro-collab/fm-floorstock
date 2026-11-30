@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, MoreHorizontal, X, Plus, Search, Truck, Check, Building2, Info, RefreshCw, FileText, LogIn, ShoppingBag, MessageSquare } from 'lucide-react';
 import { demo, demoId, updateDemoCatalogue, visible, apply, period, monthLabel, money, totals, statuses, categories } from './model';
 import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
-import { isPendingInquiry, updateInquiry } from './inquiries';
+import { defaultOrdersTab, isPendingInquiry, updateInquiry } from './inquiries';
 import { area } from './stock-view';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
@@ -20,6 +20,8 @@ const PAGES = {
   'Запросы': ['Мои запросы', MessageSquare],
 };
 const PRIMARY_PAGES = ['Обзор', 'Остатки', 'Заказы', 'Ещё'];
+const ORDER_TABS = [['requests', 'Запросы'], ['orders', 'Заказы']];
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы' };
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' }).format(new Date());
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
@@ -36,11 +38,33 @@ function Select({ children, ...props }) { return <span className="select-wrap"><
 function Empty({ icon: Icon = Package, title, text }) { return <div className="empty-state"><Icon size={30} strokeWidth={1.5} aria-hidden="true" /><h3>{title}</h3>{text && <p>{text}</p>}</div>; }
 function SectionTitle({ title, children }) { return <div className="section-heading"><h2>{title}</h2>{children}</div>; }
 
+function OrdersTabs({ active, onSelect, activeRef }) {
+  function navigate(event) {
+    const other = active === 'requests' ? 'orders' : 'requests';
+    const next = { ArrowLeft: other, ArrowRight: other, Home: 'requests', End: 'orders' }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    onSelect(next);
+    document.getElementById('tab-' + next)?.focus();
+  }
+  return <div className="orders-tabs" role="tablist" aria-label="Запросы и заказы" onKeyDown={navigate}>
+    {ORDER_TABS.map(([key, label]) => <button key={key} id={'tab-' + key} type="button" role="tab"
+      aria-selected={active === key} aria-controls={'panel-' + key} tabIndex={active === key ? 0 : -1}
+      ref={active === key ? activeRef : undefined} onClick={() => onSelect(key)}>{label}</button>)}
+  </div>;
+}
+
+function setPageHash(hash) {
+  const url = new URL(window.location.href);
+  url.hash = hash;
+  window.history.replaceState(null, '', url);
+}
+
 export default function App() {
   const [sample, setSample] = useState(() => readState(demo()));
   const [role, setRole] = useState(() => window.location.hash === '#logist' ? 'logist' : 'director');
   const [shop, setShop] = useState('p-101');
-  const [page, setPage] = useState(() => ({ '#stock': 'Остатки', '#requests': 'Запросы', '#logist': 'Запросы' })[window.location.hash] || 'Обзор');
+  const [page, setPage] = useState(() => HASH_PAGES[window.location.hash] || 'Обзор');
   const [draftPanel, setDraftPanel] = useState(null);
   const [inquiryPanel, setInquiryPanel] = useState(null);
   const [month, setMonth] = useState(period());
@@ -83,13 +107,47 @@ export default function App() {
   const morePages = logist ? ['Запросы'] : ['Запросы', 'Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
   const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
+  const preferredTab = defaultOrdersTab(inquiries);
+  const [orderTab, setOrderTab] = useState(() => window.location.hash === '#requests' ? 'requests' : preferredTab);
+  const ordersPage = page === 'Заказы';
+  const fullHeading = page !== 'Остатки' && !ordersPage && page !== 'Запросы';
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
-  function go(nextPage, nextRole = role) {
-    const url = new URL(window.location.href);
-    url.hash = nextPage === 'Остатки' ? 'stock' : nextPage === 'Запросы' ? (nextRole === 'logist' ? 'logist' : 'requests') : '';
-    window.history.replaceState(null, '', url);
-    setPage(nextPage); setQuery(''); setFilter(''); window.scrollTo({ top: 0, behavior: 'instant' }); requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true })); }
+
+  function go(nextPage, { nextRole = role, tab } = {}) {
+    const partnerRequests = nextPage === 'Запросы' && nextRole !== 'logist';
+    const destination = partnerRequests ? 'Заказы' : nextPage;
+    if (destination === 'Заказы') setOrderTab(partnerRequests ? 'requests' : tab ?? preferredTab);
+    const hashes = { 'Остатки': 'stock', 'Заказы': 'orders', 'Запросы': partnerRequests ? 'requests' : 'logist' };
+    setPageHash(hashes[nextPage] || '');
+    setPage(destination); setQuery(''); setFilter('');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  }
+  function selectOrderTab(tab) {
+    setOrderTab(tab);
+    setPageHash('orders');
+  }
+  function changeShop(id) {
+    setDraftPanel(null);
+    setShop(id);
+    if (ordersPage) go('Заказы', { tab: defaultOrdersTab(state.inquiries.filter(row => row.shop === id)) });
+  }
+  const followBookmark = useEffectEvent(() => {
+    const hash = window.location.hash;
+    if (hash && !Object.hasOwn(HASH_PAGES, hash)) return;
+    if ((hash === '#logist') !== logist) {
+      window.location.reload();
+      return;
+    }
+    setModal(null); setDraftPanel(null); setInquiryPanel(null);
+    go(hash === '#requests' ? 'Запросы' : HASH_PAGES[hash] || 'Обзор');
+  });
+  useEffect(() => {
+    const follow = () => followBookmark();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
   function openModal(name, order) { setError(''); if (order) setSelected(order); setModal(name); }
   function closeModal() { if (!busy) { setModal(null); setError(''); } }
   function persist(next) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { throw new Error('Браузер не смог сохранить изменения. Проверьте доступное место и настройки хранения.'); } setSample(next); }
@@ -103,7 +161,7 @@ export default function App() {
     const action = { ...values, type: mode, id: id || row.id, sku: target.sku, source: target.source, shop: shopId, revision: row?.revision };
     const saved = await mutate(fresh => updateInquiry(fresh, user, action, catalogue.rows.get(target.sku)));
     setInquiryPanel(null);
-    if (mode === 'convert') { go('Заказы'); setNotice('Оформлен заказ ' + saved.orderId); }
+    if (mode === 'convert') { go('Заказы', { tab: 'orders' }); setNotice('Оформлен заказ ' + saved.orderId); }
     else if (mode === 'ask') setNotice({ message: 'Запрос № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
     else setNotice('Ответ сохранён');
   }
@@ -135,7 +193,7 @@ export default function App() {
       }); setModal(null); setNotice(modal === 'Приглашение' ? 'Приглашение добавлено в демо. Письмо не отправлено.' : 'Сохранено в демо-кабинете');
     } catch (failure) { setError(failure.message || 'Не удалось сохранить изменения.'); } finally { setBusy(false); }
   }
-  function changeRole(nextRole) { setDraftPanel(null); setInquiryPanel(null); setRole(nextRole); setShop('p-101'); setModal(null); go(nextRole === 'logist' ? 'Запросы' : 'Обзор', nextRole); }
+  function changeRole(nextRole) { setDraftPanel(null); setInquiryPanel(null); setRole(nextRole); setShop('p-101'); setModal(null); go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole }); }
   function resetDemo() { try { persist(demo()); setRole('director'); setShop('p-101'); setMonth(period()); setModal(null); go('Обзор'); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
   function orderCards(rows) {
     return rows.length ? <div className="order-list">{rows.map(order => <button className="order-card" key={`${order.shop}/${order.id}`} onClick={() => openModal('Заказ', order)} aria-label={`Заказ ${order.id}, ${order.name}, ${order.status}`}>
@@ -155,28 +213,34 @@ export default function App() {
         <span>{draftCount}</span>
       </button>}
     </header>
-    {page !== 'Остатки' && <div className="demo-strip"><span className="demo-label">Демо</span><span>Данные примера</span><button onClick={() => openModal('Рабочий доступ')} aria-label="О демонстрационной версии"><Info size={17} /><span>Подробнее</span></button></div>}
-    <main className={page === 'Остатки' ? 'main-content stock-page' : 'main-content'}>
-      {page !== 'Остатки' && <div className="page-heading"><p className="eyebrow">{logist ? 'Флорсток' : company} <span>·</span> {ROLES[role]}</p><h1 ref={titleRef} tabIndex={-1}>{page === 'Запросы' && (admin || logist) ? 'Входящие запросы' : PAGES[page][0]}</h1>{['Обзор', 'Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
-      {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => { setDraftPanel(null); setShop(event.target.value); }}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
+    {fullHeading && <div className="demo-strip"><span className="demo-label">Демо</span><span>Данные примера</span><button onClick={() => openModal('Рабочий доступ')} aria-label="О демонстрационной версии"><Info size={17} /><span>Подробнее</span></button></div>}
+    <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
+      {fullHeading && <div className="page-heading"><p className="eyebrow">{logist ? 'Флорсток' : company} <span>·</span> {ROLES[role]}</p><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Обзор', 'Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
+      {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>Входящие запросы</h1>}
+      {ordersPage && <OrdersTabs active={orderTab} onSelect={selectOrderTab} activeRef={titleRef} />}
+      {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === 'Обзор' && <>
         <section className="sales-hero" aria-label={seller ? 'Мои продажи' : 'Объём продаж'}><div className="hero-label"><ShoppingBag size={19} /><span>{seller ? 'Мои продажи' : 'Продажи магазина'}</span></div><div className="hero-amount">{money(sales)} <span>BYN</span></div><p>По отгруженным заказам за месяц</p><div className="hero-bottom"><span>{sold.length} {countLabel(sold.length, ['отгрузка', 'отгрузки', 'отгрузок'])}</span><button onClick={() => go(seller ? 'Баллы' : 'Планы продаж')}>Подробнее <ChevronRight size={17} /></button></div></section>
-        <div className="metric-grid"><button className="metric-card" onClick={() => go('Заказы')}><span className="metric-label"><Package size={19} />В работе</span><strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong><span className="metric-foot">От приёма до выдачи</span></button><button className="metric-card" onClick={() => go('Баллы')}><span className="metric-label"><Coins size={19} />{seller ? 'Мои баллы' : 'Баллы команды'}</span><strong>{money(points)}<small>балл.</small></strong><span className="metric-foot">За отгрузки в месяце</span></button></div>
+        <div className="metric-grid"><button className="metric-card" onClick={() => go('Заказы', { tab: 'orders' })}><span className="metric-label"><Package size={19} />В работе</span><strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong><span className="metric-foot">От приёма до выдачи</span></button><button className="metric-card" onClick={() => go('Баллы')}><span className="metric-label"><Coins size={19} />{seller ? 'Мои баллы' : 'Баллы команды'}</span><strong>{money(points)}<small>балл.</small></strong><span className="metric-foot">За отгрузки в месяце</span></button></div>
         {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => go('Планы продаж')}>Открыть</button></div></section>}
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={month} sold={sold} target={target} /></section>
-        <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы')}>Все заказы</button></SectionTitle>{orderCards(orders.slice(0, 3))}</section>
+        <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все заказы</button></SectionTitle>{orderCards(orders.slice(0, 3))}</section>
       </>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
-      {page === 'Запросы' && <InquiryList key={role + shopId} rows={inquiries} staff={admin || logist} people={state.people} shops={state.shops}
+      {(ordersPage || page === 'Запросы') && <div id="panel-requests" role={ordersPage ? 'tabpanel' : undefined}
+        aria-labelledby={ordersPage ? 'tab-requests' : undefined} hidden={ordersPage && orderTab !== 'requests'}>
+        <InquiryList key={role + shopId} rows={inquiries} staff={admin || logist} people={state.people} shops={state.shops}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
-        onOrder={row => { const order = orders.find(entry => entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
-      {page === 'Заказы' && <>
+        onOrder={row => { const order = orders.find(entry => entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />
+      </div>}
+      {ordersPage && <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" hidden={orderTab !== 'orders'}>
         {admin && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" /><input aria-label="Поиск заказа" value={query} onChange={event => setQuery(event.target.value)} placeholder="Номер или покрытие" />{query && <button aria-label="Очистить поиск" onClick={() => setQuery('')}><X size={18} /></button>}</label><Select aria-label="Статус заказа" value={filter} onChange={event => setFilter(event.target.value)}><option value="">Все статусы</option>{statuses.map(status => <option key={status}>{status}</option>)}</Select></div>
         <div className="list-intro"><p>{seller ? 'Мои заказы' : 'Заказы магазина'} · {filteredOrders.length}</p></div>{orderCards(filteredOrders)}
-      </>}
+        <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />
+      </div>}
       {page === 'Планы продаж' && <>
         <section className="sales-hero plan-hero"><div className="hero-label"><Target size={20} /><span>План на месяц</span></div><div className="hero-amount">{target ? money(target) : '—'} <span>{target > 0 && 'BYN'}</span></div><p>{target ? `${percentage}% выполнено` : 'План ещё не задан'}</p><div className="progress-track"><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div></section>
         <div className="metric-grid"><div className="metric-card"><span className="metric-label">Продано, BYN</span><strong>{money(sales)}</strong></div><div className="metric-card"><span className="metric-label">До плана, BYN</span><strong>{target ? money(Math.max(target - sales, 0)) : '—'}</strong></div></div>
@@ -204,7 +268,7 @@ export default function App() {
         <div className="card more-menu secondary-menu"><button onClick={() => openModal('Рабочий доступ')}><span className="menu-icon"><LogIn size={21} /></span><span>Рабочий доступ</span><ChevronRight size={19} /></button><button onClick={() => openModal('Сбросить демонстрацию')}><span className="menu-icon"><RefreshCw size={20} /></span><span>Сбросить демо</span><ChevronRight size={19} /></button></div>
         <p className="page-note">Мобильный кабинет Флорсток.<br />Демонстрационные данные — только для знакомства с возможностями.</p>
       </>}
-      {['Остатки', 'Заказы', 'Баллы', 'Планы продаж'].includes(page) &&
+      {['Остатки', 'Баллы', 'Планы продаж'].includes(page) &&
         <div aria-hidden="true" className="paper-vignette" data-page={page} />}
     </main>
     {inquiryPanel && <InquirySheet panel={inquiryPanel} product={inquiryProduct} onClose={() => setInquiryPanel(null)} onSubmit={submitInquiry} />}

@@ -38,5 +38,26 @@
 
 .main-content.stock-page { padding: 6px 12px calc(74px + env(safe-area-inset-bottom)); }
 .stock-page .search-field input { min-height: 32px; }
+.main-content.orders-page { padding-top: 8px; }
+.orders-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f1f1f1;
+}
+.orders-tabs > button {
+  min-height: 44px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #444;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.orders-tabs > button[aria-selected="true"] { background: #383838; color: #fff; }
+.orders-tabs > button:focus-visible { outline: 2px solid #171717; outline-offset: 1px; }
 .bottom-nav { padding-block: 2px calc(3px + env(safe-area-inset-bottom)); }
 .bottom-nav > button { min-height: 44px; gap: 1px; }

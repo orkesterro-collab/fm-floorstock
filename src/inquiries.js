@@ -63,7 +63,8 @@ export function canSeeInquiry(row, user) {
     (row.shop === user.shop && (user.role === 'director' || row.author === user.id));
 }
 
-export const isPendingInquiry = row => !row.reply || row.reply.kind === 'checking';
+export const isPendingInquiry = row => !row.orderId && (!row.reply || row.reply.kind === 'checking');
+export const defaultOrdersTab = inquiries => inquiries.some(isPendingInquiry) ? 'requests' : 'orders';
 
 export function orderPrice(product) {
   return product?.promo ?? (product?.wholesale === undefined ? product?.price : product.wholesale) ?? null;

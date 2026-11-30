@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demo, visible, apply } from '../src/model.js';
-import { inquiryFields, updateInquiry } from '../src/inquiries.js';
+import { defaultOrdersTab, inquiryFields, updateInquiry } from '../src/inquiries.js';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const staff = { id: 'logist', role: 'logist' };
@@ -16,6 +16,26 @@ function fixture() {
   const change = (user, action, terms) => updateInquiry(state, user, action, terms, now);
   return { state, partner, ask, change };
 }
+
+test('the Orders section starts with visible pending inquiries and falls back to orders after the final reply', () => {
+  const {state, partner, ask, change} = fixture();
+  const tabFor = user => defaultOrdersTab(visible(state, user).inquiries);
+  assert.equal(tabFor(partner), 'orders');
+  const row = change(partner, ask);
+  assert.equal(tabFor(partner), 'requests');
+  assert.equal(tabFor(state.people.find(person => person.shop !== partner.shop)), 'orders');
+  const reply = {type: 'reply', id: row.id, kind: 'checking', answerBy: '2026-12-03'};
+  change(staff, {...reply, revision: row.revision});
+  assert.equal(tabFor(partner), 'requests');
+  for (const kind of ['message', 'unavailable', 'available']) {
+    change(staff, {...reply, kind, revision: row.revision, comment: 'Ответ', qty: 10, deliveryOn: '2026-12-07'});
+    assert.equal(tabFor(partner), 'orders');
+  }
+  change(partner, {type: 'convert', id: row.id, revision: row.revision});
+  assert.equal(tabFor(partner), 'orders');
+  change(partner, {...ask, id: 'another-inquiry'});
+  assert.equal(tabFor(partner), 'requests');
+});
 
 test('a comment on an unstocked item needs neither a date nor a quantity and creates no order', () => {
   const {state, partner, ask, change} = fixture();
