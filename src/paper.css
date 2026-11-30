@@ -105,12 +105,16 @@
 .order-reference-field small { font-size: .75rem; color: var(--muted); font-weight: 400; }
 .order-owner { display: block; margin: 0 0 7px; color: var(--muted); font-size: .8125rem; }
 .order-notes { margin: 0 20px 22px; border-top: 1px solid var(--line); }
-.order-notes summary { padding-block: 13px; font-weight: 600; cursor: pointer; }
+.order-notes h3 { margin: 14px 0 2px; font-size: 1rem; }
 .order-notes article { padding-block: 9px; border-bottom: 1px solid var(--line); }
 .order-notes article div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: .875rem; }
 .order-notes time { color: var(--muted); }
 .order-notes p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.order-notes form { display: grid; gap: 8px; padding-block: 10px; }
+.order-comment-field { min-width: 0; border-top: 1px solid var(--line); }
+.order-comment-field summary { padding-block: 12px; font-weight: 600; cursor: pointer; }
+.order-comment-field .secondary-button { width: 100%; margin-top: 8px; }
+.order-comment-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; font-size: .875rem; font-weight: 400; }
+.order-comment-field[open] .order-comment-preview { display: none; }
 .order-alerts { display: flex; flex-wrap: wrap; gap: 5px; }
 .order-card > .order-alerts { margin-top: 8px; }
 .status.order-alert { color: #a1232c; background: #fff0f0; }

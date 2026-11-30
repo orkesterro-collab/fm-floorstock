@@ -1,42 +1,36 @@
 import { useRef, useState } from 'react';
-import { demoId } from './model';
-import { isOpenOrder } from './order-status';
+import { commentLimit } from './order-comments';
 
 const time = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk',
 });
 
-export default function OrderNotes({ order, onAdd }) {
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const pending = useRef(null);
-  const notes = order.notes || [];
-  const open = isOpenOrder(order);
-  if (!open && !notes.length) return null;
-  async function submit(event) {
-    event.preventDefault();
-    const message = text.trim();
-    if (!message || busy) return;
-    setBusy(true); setError('');
-    try {
-      if (pending.current?.text !== message) pending.current = { noteId: demoId(), text: message };
-      await onAdd(order, pending.current);
-      setText(''); pending.current = null;
-    } catch (failure) {
-      setError(failure.message || 'Не удалось сохранить комментарий.');
-    } finally { setBusy(false); }
+export function OrderCommentField({ value, onChange }) {
+  const [localText, setLocalText] = useState('');
+  const panel = useRef(null);
+  const text = value ?? localText;
+  function finish() {
+    panel.current.open = false;
+    panel.current.querySelector('summary').focus();
   }
-  return <details className="order-notes">
-    <summary>{notes.length ? 'Комментарии · ' + notes.length : 'Добавить комментарий'}</summary>
+  return <details className="order-comment-field" ref={panel}>
+    <summary>{text.trim() ? 'Комментарий к заказу' : 'Добавить комментарий'}
+      {text.trim() && <span className="order-comment-preview">{text}</span>}
+    </summary>
+    <label className="field"><span>Комментарий к заказу</span>
+      <textarea name="orderComment" rows={2} maxLength={commentLimit} value={text}
+        onChange={onChange ?? (event => setLocalText(event.target.value))} />
+    </label>
+    <button className="secondary-button" type="button" disabled={!text.trim()} onClick={finish}>Добавить</button>
+  </details>;
+}
+
+export default function OrderNotes({ order }) {
+  const notes = order.notes;
+  if (!notes?.length) return null;
+  return <section className="order-notes" aria-label="Комментарии к заказу">
+    <h3>{notes.length === 1 ? 'Комментарий к заказу' : 'Комментарии к заказу'}</h3>
     {notes.map(note => <article key={note.id}><div><strong>{note.name}</strong>
       <time dateTime={note.at}>{time.format(new Date(note.at))}</time></div><p>{note.text}</p></article>)}
-    {open && <form onSubmit={submit}>
-      <label className="field"><span>Комментарий к заказу</span>
-        <textarea rows={2} maxLength={1200} value={text} onChange={event => setText(event.target.value)} required />
-      </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="secondary-button" disabled={busy || !text.trim()}>{busy ? 'Сохраняем…' : 'Добавить'}</button>
-    </form>}
-  </details>;
+  </section>;
 }

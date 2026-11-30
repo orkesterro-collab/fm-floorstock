@@ -1,4 +1,6 @@
 import { OrderReferenceField } from './OrderContents';
+import { OrderCommentField } from './OrderNotes';
+import { commentLimit } from './order-comments';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, MessageSquare, X } from 'lucide-react';
 import { area } from './stock-view';
@@ -79,7 +81,7 @@ function CalendarField({ label, name, initial, required = false }) {
 
 function CommentField({ isReply, required = false, initial = '' }) {
   return <label className="field"><span>{isReply ? 'Комментарий логиста' : 'Комментарий'}</span>
-    <textarea name="comment" rows={3} maxLength={1200} required={required} defaultValue={initial}
+    <textarea name="comment" rows={3} maxLength={commentLimit} required={required} defaultValue={initial}
       placeholder={isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь'} /></label>;
 }
 
@@ -138,7 +140,8 @@ export function InquirySheet({ panel, product, onClose, onSubmit }) {
       {mode === 'reply' && <ReplyForm row={row} />}
       {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />
         <dl className="detail-list"><div><dt>Опт за {unit}</dt><dd>{price == null ? 'Уточняется' : cash(price)}</dd></div>
-          <div><dt>Сумма заказа</dt><dd>{price == null ? 'Уточняется' : cash(Math.round(row.reply.qty * Math.round(price * 100)) / 100)}</dd></div></dl></>}
+          <div><dt>Сумма заказа</dt><dd>{price == null ? 'Уточняется' : cash(Math.round(row.reply.qty * Math.round(price * 100)) / 100)}</dd></div></dl>
+        <OrderCommentField /></>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : { ask: 'Отправить запрос', reply: 'Отправить ответ', convert: 'Подтвердить заказ' }[mode]}</button>
     </form>

@@ -1,5 +1,6 @@
 import { sentStatus } from './order-status.js';
 import { orderPrice, orderReference } from './order-items.js';
+import { commentText, initialOrderComment } from './order-comments.js';
 export { orderPrice } from './order-items.js';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
@@ -33,20 +34,14 @@ function date(value, today) {
   return value;
 }
 
-function note(value) {
-  const result = String(value ?? '').trim();
-  requireValue(result.length <= 1200, 'Сократите комментарий до 1200 символов.');
-  return result;
-}
-
 export function inquiryFields(values, today = minskDay()) {
-  const qty = quantity(values.qty), neededOn = date(values.neededOn, today), comment = note(values.comment);
+  const qty = quantity(values.qty), neededOn = date(values.neededOn, today), comment = commentText(values.comment);
   requireValue(qty != null || neededOn || comment, 'Укажите количество, выберите дату или напишите вопрос.');
   return { qty, neededOn, comment };
 }
 
 export function replyFields(values, today = minskDay()) {
-  const kind = values.kind, comment = note(values.comment);
+  const kind = values.kind, comment = commentText(values.comment);
   requireValue(Object.hasOwn(replyLabels, kind), 'Выберите вариант ответа.');
   if (kind === 'available') {
     const qty = quantity(values.qty), deliveryOn = date(values.deliveryOn, today);
@@ -116,6 +111,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   const { qty, deliveryOn } = row.reply;
   state.orders.push({
     id, reference: orderReference(action.reference), shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
+    ...initialOrderComment(action.orderComment, user, now),
     sku: row.sku, source: row.source, name: row.name, unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,

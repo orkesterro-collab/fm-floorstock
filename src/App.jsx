@@ -7,7 +7,7 @@ import { InquiryList, InquirySheet } from './InquiryPanel';
 import { defaultOrdersTab, isPendingInquiry, minskDay as today, updateInquiry } from './inquiries';
 import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
-import OrderNotes from './OrderNotes';
+import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderReferenceField } from './OrderContents';
 import { orderPrice, quoteDraft } from './order-items';
 import { Chart } from './chart';
@@ -239,9 +239,9 @@ export default function App() {
     const write = () => { const fresh = structuredClone(readState(sample)); const result = edit(fresh); persist(fresh); return result; };
     return navigator.locks ? navigator.locks.request(STORAGE_KEY, write) : write();
   }
-  async function submitDraft(reference) {
+  async function submitDraft(details) {
     const prices = quoteDraft(draft, state.stock).lines.map(line => line.price);
-    const order = await cart.checkout(reference, current => mutate(fresh => placeDraftOrder(fresh, user, shopId, { ...current, prices }, catalogue.rows)));
+    const order = await cart.checkout(details, current => mutate(fresh => placeDraftOrder(fresh, user, shopId, { ...current, prices }, catalogue.rows)));
     setDraftPanel(null);
     go('Заказы', { tab: 'orders' });
     setNotice('Заказ ' + order.id + ' выслан');
@@ -277,7 +277,7 @@ export default function App() {
         if (!product) throw new Error('У выбранного покрытия нет цены.');
         if (fresh.orders.some(order => order.shop === shopId && order.id === values.id.trim())) throw new Error('Такой номер заказа уже используется.');
         const qty = Number(values.qty);
-        action = { type: 'order', order: { id: values.id, reference: values.reference, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
+        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
       }
       if (modal === 'Заказ') {
         const current = fresh.orders.find(order => order.shop === shopId && order.id === selected.id);
@@ -442,11 +442,11 @@ export default function App() {
                   </option>)}</Select></Field>
                   <Field label="Количество"><input type="number" name="qty" inputMode="decimal" min="0.001" max="1000000000" step="0.001" required /></Field>
                   <Field label="Продавец"><Select name="seller"><option value="">Без привязки</option>{people.filter(person => !person.pending).map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</Select></Field>
+                  <OrderCommentField />
                 </>}
                 {error && <p className="form-error" role="alert">{error}</p>}{(modal !== 'Заказ' || (admin && orderStages.includes(selected.status))) && <><p className="form-note">{LOCAL_NOTE}</p><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить в демо'}</button></>}
               </form>}
-        {modal === 'Заказ' && liveOrder && <OrderNotes key={JSON.stringify([liveOrder.shop, liveOrder.id])} order={liveOrder}
-          onAdd={(order, note) => mutate(fresh => apply(fresh, user, { type: 'order-note', shop: order.shop, orderId: order.id, ...note }))} />}
+        {modal === 'Заказ' && liveOrder && <OrderNotes order={liveOrder} />}
       </>}
     </dialog>
     {notice && <div className="toast" role="status"><Check size={18} /><span>{notice.message || notice}</span>

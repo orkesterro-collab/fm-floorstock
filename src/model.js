@@ -1,6 +1,7 @@
 import { canSeeInquiry, minskDay } from './inquiries.js';
-import { isOpenOrder, normalizeOrderStage, orderStages, sentStatus, validDate } from './order-status.js';
+import { normalizeOrderStage, orderStages, sentStatus, validDate } from './order-status.js';
 import { orderReference, quoteDraft } from './order-items.js';
+import { initialOrderComment } from './order-comments.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
@@ -128,6 +129,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
  const order = {
   id:'ФС-' + (last + 1), shop, seller:staff ? '' : user.id, createdBy:user.id, draftToken:token,
   reference, items, amount:total, paidAmount:0, status:sentStatus, date:minskDay(now), saleDate:'', revision:1,
+  ...initialOrderComment(draft.orderComment, staff ? user : author, now),
  };
  state.orders.push(order);
  return order;
@@ -135,19 +137,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
 
 export function apply(s,u,a){
  const admin=u.role==='admin',director=u.role==='director';
- if(a.type==='order-note'){
-  const author=admin?u:s.people.find(p=>p.shop===u.shop&&p.id===u.id&&!p.pending);
-  check(admin||((director||u.role==='seller')&&author&&u.shop===a.shop),'Нет доступа к заказу');
-  const order=s.orders.find(o=>o.shop===a.shop&&o.id===a.orderId);
-  check(order,'Заказ не найден');
-  const id=word(a.noteId), text=word(a.text,1200);
-  const notes=order.notes||[];
-  const existing=notes.find(note=>note.id===id);
-  if(existing){check(existing.author===u.id&&existing.text===text,'Комментарий уже изменился');return}
-  check(isOpenOrder(order),'Заказ уже закрыт');
-  order.notes=[...notes,{id,author:u.id,name:admin?'Флорсток':author.name,text,at:new Date().toISOString()}];
-  return;
- }
+ if(a.type==='order-note') throw new Error('Комментарий можно оставить только при оформлении заказа.');
  if(a.type==='plan'){check(admin&&s.shops.some(x=>x.id===a.shop)&&validMonth(a.month),'План задаёт Флорсток');s.plans[a.shop+'/'+a.month]=num(a.amount);return}
  if(a.type==='shop'){check(admin,'Нет доступа');const id=word(a.id);check(/^[a-zA-Z0-9_-]+$/.test(id)&&!s.shops.some(x=>x.id===id),'Нужен уникальный код магазина');s.shops.push({id,name:word(a.name)});return}
  if(a.type==='invite'){
@@ -188,6 +178,7 @@ export function apply(s,u,a){
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
  const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
  const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ if(idx<0) Object.assign(row, initialOrderComment(o.orderComment, u));
  if(idx<0 && o.reference!==undefined) row.reference=orderReference(o.reference);
  if(idx<0 && o.unit) row.unit=word(o.unit);
  if(o.prepayment!==undefined) row.prepayment=o.prepayment===null?null:fixed(num(o.prepayment,100),2);

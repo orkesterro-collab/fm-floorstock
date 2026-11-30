@@ -18,8 +18,9 @@ function fixture() {
 }
 const order = (changes = {}) => ({ id: 'ФС-1', shop: 'a', seller: 'seller-a', sku: 'Д-1', name: 'Дуб', qty: 2.5, amount: 199.99, status: 'Отгружен', date: '2026-11-01', saleDate: '2026-11-02', revision: 1, ...changes });
 
-test('checkout keeps a whole cart together, including quantities, prices, the partner reference and ownership', () => {
+test('checkout keeps a whole cart together with prices, the partner reference and one signed placement comment', () => {
  const state = fixture();
+ state.people.find(person => person.id === seller.id).name = 'Иван Петров';
  const source = 'Склад';
  state.stock = [
   {sku:'Д-1', name:'Дуб светлый', unit:'м²', price:100, promo:50.25, prepayment:50},
@@ -29,16 +30,21 @@ test('checkout keeps a whole cart together, including quantities, prices, the pa
  ].map(product => ({ ...product, qty:200, source }));
  const quantities = [31.215, 2, 6, 1.5];
  const rows = state.stock.map(({sku,name,unit}, i) => ({sku,name,unit,source,warehouse:source,qty:quantities[i]}));
- const cart = {token:'draft-1', reference:'  00341 / Иванова-А  ', rows};
+ const cart = {token:'draft-1', reference:'  00341 / Иванова-А  ', orderComment:'  Заберём сами.\nПозвоните за час.  ', rows};
+ const now = new Date('2026-12-01T09:30:00Z');
  assert.throws(() => placeDraftOrder(state, seller, 'a', {...cart, prices:[45,12.99,6,10]}), /Цена позиции/);
+ assert.throws(() => placeDraftOrder(state, seller, 'a', {...cart, orderComment:'а'.repeat(1201)}), /1200/);
  assert.equal(state.orders.length, 0);
- const saved = placeDraftOrder(state, seller, 'a', cart);
+ const saved = placeDraftOrder(state, seller, 'a', cart, undefined, now);
  assert.deepEqual(saved.items.map(line => [line.qty,line.unit]), [[31.215,'м²'],[2,'вед.'],[6,'шт.'],[1.5,'м']]);
  assert.equal(saved.reference, '00341 / Иванова-А');
  assert.equal(saved.seller, seller.id);
  assert.equal(saved.status, 'Выслан');
  assert.equal(saved.amount, 1645.53);
- assert.equal(placeDraftOrder(state, seller, 'a', cart), saved);
+ const notes = [{id:'placement', author:seller.id, name:'Иван Петров', text:'Заберём сами.\nПозвоните за час.', at:now.toISOString()}];
+ assert.deepEqual(saved.notes, notes);
+ assert.equal(placeDraftOrder(state, seller, 'a', {...cart, orderComment:'Повторная отправка'}), saved);
+ assert.deepEqual(saved.notes, notes);
  assert.equal(state.orders.length, 1);
  for (const query of ['00341',' иВанова-а ','00341 профиль','СТ-4','Клей']) {
   assert.deepEqual(orderFilterView(visible(state, admin).orders, query, '', saved.date).rows,[saved]);
@@ -49,6 +55,7 @@ test('checkout keeps a whole cart together, including quantities, prices, the pa
  const accepted = state.orders[0];
  assert.deepEqual(accepted.items, saved.items);
  assert.equal(accepted.reference, saved.reference);
+ assert.deepEqual(accepted.notes, notes);
  assert.equal(remainingPrepayment(accepted), 810.26);
  assert.deepEqual(attentionLabels(accepted, accepted.date), ['Требует оплаты']);
  assert.notEqual(placeDraftOrder(state, seller, 'a', {...cart,token:'draft-2'}).id, saved.id);
@@ -69,6 +76,7 @@ test('legacy single rows, the four-position example and unpriced cart lines rema
  const saved = placeDraftOrder(state, user, user.shop, cart, terms);
  assert.equal(saved.amount, null);
  assert.equal(saved.reference, '');
+ assert.equal(saved.notes, undefined);
  assert.throws(() => apply(state, admin, {type:'order',order:{...saved, revision:2, status:'Отгружен', saleDate:saved.date}}), /сумму/);
  const count = state.orders.length;
  state.stock = state.stock.filter(product => product.sku !== rows[3].sku);
@@ -281,27 +289,40 @@ test('a confirmed shipment moves from current search to the archive immediately'
  assert.deepEqual(orderFilterView(state.orders,'ФС-91','Отгружен',day).rows.map(row => row.id),[ready.id]);
 });
 
-test('a colleague can append a signed note within their company without changing ownership or fulfilment', () => {
- const s = fixture();
- s.people.find(p => p.id === seller.id).name = 'Иван Петров';
- const original = order({status:'Готов к выдаче', seller:'director-a'});
- s.orders = [original, order({shop:'b', seller:'seller-b', status:'Принят'})];
- const note = {type:'order-note', shop:'a', orderId:original.id, noteId:'n1', text:'Уточнил время самовывоза'};
- assert.throws(() => apply(s, seller, {...note, shop:'b'}));
- assert.throws(() => apply(s, {id:'logist',role:'logist'}, note));
- assert.throws(() => apply(s, seller, {...note,text:' '}));
- apply(s, seller, note); apply(s, seller, note);
- assert.equal(original.notes.length, 1);
- assert.equal(original.notes[0].author, seller.id);
- assert.equal(original.notes[0].name, 'Иван Петров');
- assert.equal(original.seller, 'director-a');
- assert.equal(original.revision, 1);
- assert.equal(original.status, 'Готов к выдаче');
- assert.throws(() => apply(s, seller, {type:'order', order:{...original, status:'Отгружен', revision:2}}));
- apply(s, admin, {type:'order', order:order({seller:original.seller, revision:2})});
- assert.deepEqual(s.orders[0].notes, original.notes);
- assert.throws(() => apply(s, seller, {...note, noteId:'n2'}), /закрыт/);
- assert.equal(s.orders[1].notes, undefined);
+test('placed orders keep legacy notes read-only for every role and stage, even during an administrative update', () => {
+ const state = fixture();
+ const notes = [
+  {id:'old-1', author:seller.id, name:'Иван Петров', text:'Самовывоз', at:'2026-11-01T09:00:00Z'},
+  {id:'old-2', author:director.id, name:'Анна Миронова', text:'Подтвердили', at:'2026-11-02T10:00:00Z'},
+ ];
+ for (const status of orderStages) {
+  const original = order({status, notes:structuredClone(notes)});
+  state.orders = [original];
+  const before = structuredClone(state);
+  for (const person of [seller, director, admin, {id:'logist',role:'logist'}]) {
+   assert.throws(() => apply(state, person, {type:'order-note', shop:'a', orderId:original.id,
+    noteId:'n3', text:'Ещё один комментарий'}), /только при оформлении/);
+  }
+  assert.deepEqual(state, before);
+  apply(state, admin, {type:'order', order:{...original, paidAmount:12, revision:2, notes:[], orderComment:'Замена'}});
+  assert.equal(state.orders[0].paidAmount, 12);
+  assert.deepEqual(state.orders[0].notes, notes);
+ }
+});
+
+test('manual placement accepts an optional comment once, including when a later update supplies a comment', () => {
+ const state = fixture();
+ const submitted = order({status:'Выслан', saleDate:''});
+ apply(state, admin, {type:'order', order:{...submitted, orderComment:'Приедем к открытию'}});
+ const [note] = state.orders[0].notes;
+ assert.equal(note.author, admin.id);
+ assert.equal(note.name, 'Флорсток');
+ assert.equal(note.text, 'Приедем к открытию');
+ const empty = {...submitted, id:'ФС-2', orderComment:'  '};
+ apply(state, admin, {type:'order', order:empty});
+ apply(state, admin, {type:'order', order:{...empty, status:'Принят', revision:2, orderComment:'Поздний комментарий', notes:[note]}});
+ assert.equal(state.orders[1].status, 'Принят');
+ assert.equal(state.orders[1].notes, undefined);
 });
 
 test('a saved or imported packing stage stays accepted until pickup readiness is confirmed', () => {

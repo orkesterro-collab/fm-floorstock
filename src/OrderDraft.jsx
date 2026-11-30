@@ -6,6 +6,7 @@ import { packQuantity, fromSaleUnits, fulfillment } from './pack-quantity';
 import { demoId } from './model';
 import { exampleDraft, quoteDraft, sameProduct } from './order-items';
 import { OrderReferenceField } from './OrderContents';
+import { OrderCommentField } from './OrderNotes';
 import './order-draft.css';
 
 const changed = 'fm-draft-change';
@@ -29,10 +30,11 @@ function readDraft(raw) {
   if (!Array.isArray(rows) || !rows.every(row => row && typeof row.sku === 'string'
     && typeof row.source === 'string' && typeof row.warehouse === 'string'
     && typeof row.name === 'string' && Number.isFinite(row.qty) && row.qty > 0)
-    || typeof value.reference !== 'string' || typeof value.token !== 'string') {
+    || typeof value.reference !== 'string' || typeof value.token !== 'string'
+    || (value.orderComment !== undefined && typeof value.orderComment !== 'string')) {
     throw new Error('Не удалось прочитать сохранённый заказ.');
   }
-  return value;
+  return { orderComment: '', ...value };
 }
 
 export function useOrderDraft(userId, shopId) {
@@ -41,7 +43,7 @@ export function useOrderDraft(userId, shopId) {
     try { return localStorage.getItem(key); } catch { return null; }
   });
   const saved = useMemo(() => {
-    try { return readDraft(raw); } catch { return { rows: [], reference: '', token: '' }; }
+    try { return readDraft(raw); } catch { return { rows: [], reference: '', orderComment: '', token: '' }; }
   }, [raw]);
 
   function lock(operation) {
@@ -90,11 +92,12 @@ export function useOrderDraft(userId, shopId) {
     });
   }
 
-  function checkout(reference, place) {
+  function checkout({ reference, orderComment }, place) {
     return lock(async () => {
       const current = readDraft(localStorage.getItem(key));
-      if (!current.rows.length || current.reference !== reference || JSON.stringify(current.rows) !== JSON.stringify(saved.rows)) {
-        throw new Error('Корзина изменилась. Проверьте позиции и пометку перед отправкой.');
+      if (!current.rows.length || current.reference !== reference || current.orderComment !== orderComment
+        || JSON.stringify(current.rows) !== JSON.stringify(saved.rows)) {
+        throw new Error('Корзина изменилась. Проверьте её перед отправкой.');
       }
       if (!current.token) { current.token = demoId(); storeDraft(current); }
       const order = await place(current);
@@ -106,8 +109,9 @@ export function useOrderDraft(userId, shopId) {
     });
   }
 
-  return { draft: saved.rows, reference: saved.reference, save, remove, loadExample, checkout,
-    saveReference: reference => change(current => ({ ...current, reference })) };
+  return { draft: saved.rows, reference: saved.reference, orderComment: saved.orderComment, save, remove, loadExample, checkout,
+    saveReference: reference => change(current => ({ ...current, reference })),
+    saveComment: orderComment => change(current => ({ ...current, orderComment })) };
 }
 
 function Counter({ label, value, onValue, onStep, canSubtract, disabled = false, modeControl }) {
@@ -271,14 +275,29 @@ function DraftTable({ draft, stock, onEdit, onDelete }) {
   </table>;
 }
 
-function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, saveReference, loadExample, onSubmit }) {
+function useDraftText(stored, persist, setError) {
+  const [typed, setTyped] = useState(null);
+  const lastEdit = useRef(0);
+  async function onChange(event) {
+    const value = event.target.value;
+    const edit = ++lastEdit.current;
+    setTyped(value);
+    try {
+      await persist(value);
+      if (edit === lastEdit.current) { setTyped(null); setError(''); }
+    } catch (failure) { if (edit === lastEdit.current) setError(failure.message); }
+  }
+  return { value: typed ?? stored, onChange };
+}
+
+function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, saveReference, orderComment, saveComment, loadExample, onSubmit }) {
   const ref = useRef(null);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState('');
-  const [typed, setTyped] = useState(null);
+  const referenceInput = useDraftText(reference, saveReference, setError);
+  const commentInput = useDraftText(orderComment, saveComment, setError);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
-  const lastEdit = useRef(0);
   const examples = draft.length ? [] : exampleDraft(stock);
   const chosen = edit || panel.item;
   const raw = chosen && stock.find(row => sameProduct(row, chosen));
@@ -293,19 +312,11 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
   async function deleteRow(row) {
     try { await remove(row); setError(''); } catch (failure) { setError(failure.message); }
   }
-  async function changeReference(value) {
-    const edit = ++lastEdit.current;
-    setTyped(value);
-    try {
-      await saveReference(value);
-      if (edit === lastEdit.current) { setTyped(null); setError(''); }
-    } catch (failure) { if (edit === lastEdit.current) setError(failure.message); }
-  }
   async function send() {
     if (sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
-    try { await onSubmit(typed ?? reference); }
+    try { await onSubmit({ reference: referenceInput.value, orderComment: commentInput.value }); }
     catch (failure) { setError(failure.message); }
     finally { sendingRef.current = false; setSending(false); }
   }
@@ -326,8 +337,9 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
           try { await loadExample(examples); setError(''); } catch (failure) { setError(failure.message); }
         }}>Добавить пример на 4 позиции</button>}</div>}
       {draft.length > 0 && <fieldset className="draft-checkout" disabled={sending}>
-        <OrderReferenceField value={typed ?? reference} onChange={event => changeReference(event.target.value)} />
+        <OrderReferenceField {...referenceInput} />
         <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />
+        <OrderCommentField {...commentInput} />
         <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
       </fieldset>}
       {error && <p className="form-error" role="alert">{error}</p>}
