@@ -59,5 +59,23 @@
 }
 .orders-tabs > button[aria-selected="true"] { background: #383838; color: #fff; }
 .orders-tabs > button:focus-visible { outline: 2px solid #171717; outline-offset: 1px; }
+.order-status-filter, .order-filter-options button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 48px; text-align: left; font-size: 1rem;
+}
+.order-status-filter {
+  padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; background: #fff;
+}
+.order-status-filter svg { color: var(--muted); flex: none; }
+.order-filter-options { padding: 4px 17px calc(14px + env(safe-area-inset-bottom, 0px)); }
+.order-filter-options button { padding: 10px 9px; border-bottom: 1px solid var(--line); }
+.order-filter-options button:last-child { border-bottom: 0; }
+.order-filter-options button[aria-pressed=true] { font-weight: 700; }
+.order-status-filter.alert-selected, .order-filter-options .alert-option { color: #a1232c; }
+.order-alerts { display: flex; flex-wrap: wrap; gap: 5px; }
+.order-card > .order-alerts { margin-top: 8px; }
+.status.order-alert { color: #a1232c; background: #fff0f0; }
+.order-terms-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.field input[name=shipBy] { appearance: none; min-width: 0; text-align: left; }
 .bottom-nav { padding-block: 2px calc(3px + env(safe-area-inset-bottom)); }
 .bottom-nav > button { min-height: 44px; gap: 1px; }

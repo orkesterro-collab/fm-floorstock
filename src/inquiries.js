@@ -1,3 +1,5 @@
+import { sentStatus } from './order-status.js';
+
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
 export const minskDay = (now = new Date()) => calendar.format(now);
 
@@ -108,7 +110,8 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   requireValue(row.reply?.kind === 'available' && row.revision === action.revision, 'Проверьте актуальный ответ логиста.');
   requireValue(row.reply.deliveryOn >= today, 'Согласованная дата уже прошла. Уточните у логиста новый срок.');
   const current = state.stock.find(item => item.sku === row.sku && item.source === row.source);
-  const price = orderPrice(current && { ...current, ...productTerms });
+  const product = current && { ...current, ...productTerms };
+  const price = orderPrice(product);
   const base = 'ЗЛ-' + String(row.number).padStart(4, '0');
   let id = base;
   for (let suffix = 2; state.orders.some(order => order.shop === row.shop && order.id === id); suffix++) id = base + '-' + suffix;
@@ -117,7 +120,8 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     id, shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
     sku: row.sku, source: row.source, name: row.name, unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
-    unitPrice: price, status: 'Принят', date: today, saleDate: '', revision: 1,
+    unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,
+    status: sentStatus, date: today, saleDate: '', revision: 1,
     inquiryId: row.id, inquiryNumber: row.number, deliveryOn,
   });
   row.orderId = id;

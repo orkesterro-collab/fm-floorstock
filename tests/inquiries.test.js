@@ -90,12 +90,16 @@ test('confirmed quantity, date, source and promo price carry through one idempot
   assert.throws(() => change(state.people.find(person => person.id === 'lena'), convert));
   assert.throws(() => change(staff, convert));
   assert.throws(() => updateInquiry(state, partner, convert, {}, new Date('2026-12-13T12:00:00Z')));
-  change(partner, convert, {wholesale: 10, promo: 8.5});
+  change(partner, convert, {wholesale: 10, promo: 8.5, prepayment: 50});
   change(partner, convert, {wholesale: 10, promo: 8.5});
   assert.equal(state.orders.length, orderCount + 1);
   const order = state.orders.find(order => order.id === row.orderId);
   assert.equal(order.seller, partner.id);
   assert.equal(order.amount, 357);
+  assert.equal(order.status, 'Выслан');
+  assert.equal(order.prepayment, 50);
+  assert.equal(order.paidAmount, 0);
+  assert.ok(!order.shipBy);
   assert.equal(order.qty, 42);
   assert.equal(order.deliveryOn, '2026-12-12');
   assert.equal(order.source, ask.source);

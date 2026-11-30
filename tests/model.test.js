@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, demo, empty, totals, visible } from '../src/model.js';
+import { apply, demo, empty, totals, updateDemoCatalogue, visible } from '../src/model.js';
+import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 
 const admin = { id: 'fs', role: 'admin' };
@@ -66,7 +67,7 @@ test('only allowed roles can change data; directors invite sellers in their own 
 test('points round down per shipped order and use the sale month', () => {
  const orders = [
   order({ amount: 199.99 }), order({ amount: 99.99 }), order({ amount: 200.01 }),
-  ...['Принят', 'Комплектуется', 'Готов к выдаче', 'Отменён', 'Возврат'].map(status => order({ amount: 1000, status })),
+  ...['Выслан', 'Принят', 'Комплектуется', 'Готов к выдаче', 'Отменён', 'Возврат'].map(status => order({ amount: 1000, status })),
   order({ amount: 1000, saleDate: '2026-12-01' })
  ];
  const result = totals(orders, '2026-11');
@@ -105,6 +106,60 @@ test('invalid calendar dates and versions fail before changing orders', () => {
  assert.equal(state.orders.length, 0);
  apply(state, admin, { type: 'order', order: order({ date: '2024-02-29', saleDate: '2024-02-29' }) });
  assert.equal(totals(state.orders, '2024-02').points, 1);
+});
+
+test('approved orders can match their stage and both attention filters independently', () => {
+ const day = '2026-11-30';
+ const ready = order({ status:'Готов к выдаче', amount:199.99, prepayment:50, paidAmount:99.99, shipBy:day });
+ assert.deepEqual(orderStages, ['Выслан','Принят','Комплектуется','Готов к выдаче','Отгружен']);
+ assert.deepEqual(orderAlerts, ['Требует оплаты','Требует отгрузки']);
+ assert.equal(remainingPrepayment(ready), 0.01);
+ for (const status of ['Принят','Комплектуется','Готов к выдаче']) {
+  const row = {...ready, status};
+  assert.deepEqual(attentionLabels(row, day), orderAlerts);
+  for (const filter of ['', status, ...orderAlerts]) assert.ok(matchesOrderFilter(row, filter, day));
+  assert.ok(!matchesOrderFilter(row, 'Выслан', day));
+ }
+ assert.deepEqual(attentionLabels(ready, '2026-11-29'), ['Требует оплаты']);
+ assert.deepEqual(attentionLabels({...ready, paidAmount:100}, '2026-12-01'), ['Требует отгрузки']);
+ assert.deepEqual(attentionLabels({...ready, prepayment:0, shipBy:''}, day), []);
+ assert.deepEqual(attentionLabels({...ready, amount:null, shipBy:''}, day), []);
+ assert.deepEqual(attentionLabels(order({status:'Принят'}), day), []);
+ for (const status of ['Выслан','Отгружен','Отменён','Возврат']) {
+  const row = {...ready, status};
+  assert.deepEqual(attentionLabels(row, day), []);
+  assert.equal(isOpenOrder(row), status === 'Выслан');
+ }
+});
+
+test('order updates save individual terms, validate them atomically and preserve them on older-client revisions', () => {
+ const s = fixture();
+ const initial = order({status:'Выслан', saleDate:'', prepayment:25, paidAmount:10, shipBy:'2026-12-01'});
+ apply(s, admin, {type:'order', order:initial});
+ for (const invalid of [{prepayment:101}, {paidAmount:-1}, {shipBy:'2026-11-31'}, {status:'Требует оплаты'}]) {
+  assert.throws(() => apply(s, admin, {type:'order', order:{...initial, ...invalid, revision:2}}));
+ }
+ assert.deepEqual(s.orders, [initial]);
+ apply(s, admin, {type:'order', order:order({status:'Принят', saleDate:'', revision:2})});
+ assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), orderAlerts);
+ apply(s, admin, {type:'order', order:{...s.orders[0], paidAmount:50, shipBy:'', revision:3}});
+ assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), []);
+ assert.deepEqual(visible(s, seller).orders, s.orders);
+});
+
+test('demo examples illustrate the new filters without changing stored approvals or partner edits', () => {
+ const s = demo();
+ assert.deepEqual(new Set(s.orders.map(o => o.status)), new Set(orderStages));
+ const ready = s.orders.find(o => o.id === 'ФС-2412');
+ const open = s.orders.find(o => o.id === 'ФС-2411');
+ assert.deepEqual(attentionLabels(ready, ready.date), ['Требует отгрузки']);
+ assert.deepEqual(attentionLabels(open, open.date), ['Требует оплаты']);
+ const sent = s.orders.find(o => o.id === 'ФС-2413');
+ sent.status = 'Принят';
+ open.paidAmount = 1800;
+ const saved = structuredClone(s.orders);
+ updateDemoCatalogue(s);
+ assert.deepEqual(s.orders, saved);
 });
 
 test('CSV supports BOM, Unicode, both delimiters, CRLF and escaped multiline fields', () => {
