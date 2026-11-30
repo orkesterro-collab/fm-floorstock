@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
 import { packQuantity, fromSaleUnits, fulfillment } from './pack-quantity';
+import { demoId } from './model';
+import { exampleDraft, quoteDraft, sameProduct } from './order-items';
+import { OrderReferenceField } from './OrderContents';
 import './order-draft.css';
 
 const changed = 'fm-draft-change';
 const number = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 10 });
-const sameProduct = (left, right) => left.sku === right.sku && left.source === right.source;
 const sameLine = (left, right) => sameProduct(left, right) && left.warehouse === right.warehouse;
 const lineId = row => JSON.stringify([row.source, row.sku, row.warehouse]);
 
@@ -21,13 +23,16 @@ function subscribe(listener) {
 }
 
 function readDraft(raw) {
-  const rows = JSON.parse(raw || '[]');
+  const saved = JSON.parse(raw || '[]');
+  const value = Array.isArray(saved) ? { rows: saved, reference: '', token: '' } : saved;
+  const rows = value?.rows;
   if (!Array.isArray(rows) || !rows.every(row => row && typeof row.sku === 'string'
     && typeof row.source === 'string' && typeof row.warehouse === 'string'
-    && typeof row.name === 'string' && Number.isFinite(row.qty) && row.qty > 0)) {
+    && typeof row.name === 'string' && Number.isFinite(row.qty) && row.qty > 0)
+    || typeof value.reference !== 'string' || typeof value.token !== 'string') {
     throw new Error('Не удалось прочитать сохранённый заказ.');
   }
-  return rows;
+  return value;
 }
 
 export function useOrderDraft(userId, shopId) {
@@ -35,28 +40,32 @@ export function useOrderDraft(userId, shopId) {
   const raw = useSyncExternalStore(subscribe, () => {
     try { return localStorage.getItem(key); } catch { return null; }
   });
-  const draft = useMemo(() => {
-    try { return readDraft(raw); } catch { return []; }
+  const saved = useMemo(() => {
+    try { return readDraft(raw); } catch { return { rows: [], reference: '', token: '' }; }
   }, [raw]);
 
+  function lock(operation) {
+    return navigator.locks ? navigator.locks.request(key, operation) : operation();
+  }
+
+  function storeDraft(value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {
+      throw new Error('Не удалось сохранить корзину. Проверьте доступ к хранилищу браузера.');
+    }
+    window.dispatchEvent(new Event(changed));
+  }
+
   function change(update) {
-    const write = () => {
-      let current;
-      try { current = readDraft(localStorage.getItem(key)); } catch {
-        throw new Error('Не удалось прочитать заказ из хранилища браузера.');
-      }
-      const rows = update(current);
-      try { localStorage.setItem(key, JSON.stringify(rows)); } catch {
-        throw new Error('Не удалось сохранить заказ. Проверьте доступ к хранилищу браузера.');
-      }
-      window.dispatchEvent(new Event(changed));
-    };
-    if (navigator.locks) return navigator.locks.request(key, write);
-    return write();
+    return lock(() => {
+      const current = readDraft(localStorage.getItem(key));
+      const next = update(current);
+      storeDraft({ ...next, token: demoId() });
+    });
   }
 
   function save(row, original) {
-    return change(rows => {
+    return change(current => {
+      let rows = current.rows;
       if (original && !sameLine(original, row)) {
         if (rows.some(previous => sameLine(previous, row))) {
           throw new Error('Этот склад уже добавлен. Измените его строку в заказе.');
@@ -66,15 +75,39 @@ export function useOrderDraft(userId, shopId) {
       const index = rows.findIndex(previous => sameLine(previous, row));
       if (index === -1) rows.push(row);
       else rows[index] = row;
-      return rows;
+      return { ...current, rows };
     });
   }
 
   function remove(row) {
-    return change(rows => rows.filter(previous => !sameLine(previous, row)));
+    return change(current => ({ ...current, rows: current.rows.filter(previous => !sameLine(previous, row)) }));
   }
 
-  return { draft, save, remove };
+  function loadExample(rows) {
+    return change(current => {
+      if (current.rows.length) throw new Error('В корзине уже есть позиции.');
+      return { ...current, rows };
+    });
+  }
+
+  function checkout(reference, place) {
+    return lock(async () => {
+      const current = readDraft(localStorage.getItem(key));
+      if (!current.rows.length || current.reference !== reference || JSON.stringify(current.rows) !== JSON.stringify(saved.rows)) {
+        throw new Error('Корзина изменилась. Проверьте позиции и пометку перед отправкой.');
+      }
+      if (!current.token) { current.token = demoId(); storeDraft(current); }
+      const order = await place(current);
+      if (readDraft(localStorage.getItem(key)).token === current.token) {
+        localStorage.removeItem(key);
+        window.dispatchEvent(new Event(changed));
+      }
+      return order;
+    });
+  }
+
+  return { draft: saved.rows, reference: saved.reference, save, remove, loadExample, checkout,
+    saveReference: reference => change(current => ({ ...current, reference })) };
 }
 
 function Counter({ label, value, onValue, onStep, canSubtract, disabled = false, modeControl }) {
@@ -213,16 +246,7 @@ const formatPrice = new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 2, ma
 const priceText = price => price == null ? '—' : formatPrice.format(price);
 
 function DraftTable({ draft, stock, onEdit, onDelete }) {
-  const lines = draft.map(row => {
-    const raw = stock.find(entry => sameProduct(entry, row));
-    const product = raw && stockForDisplay(raw);
-    const base = product?.wholesale === undefined ? product?.price : product.wholesale;
-    const price = product?.promo ?? base;
-    const cents = price == null ? null : Math.round(row.qty * Math.round(price * 100));
-    return { row, product, base, price, cents };
-  });
-  const complete = lines.every(line => line.cents != null);
-  const total = complete ? lines.reduce((sum, line) => sum + line.cents, 0) / 100 : null;
+  const { lines, total } = quoteDraft(draft, stock);
   return <table className="draft-table">
     <caption>Цены в BYN за единицу товара</caption>
     <thead><tr><th scope="col">Кол-во</th><th scope="col">Опт</th><th scope="col"><abbr title="Рекомендуемая розничная цена">РРЦ</abbr></th><th scope="col">Сумма</th></tr></thead>
@@ -243,14 +267,19 @@ function DraftTable({ draft, stock, onEdit, onDelete }) {
       </tbody>;
     })}
     <tfoot><tr><th colSpan={3}>Итого, BYN</th><td>{priceText(total)}</td></tr>
-      {!complete && <tr><td colSpan={4}>Для части позиций оптовая цена не указана.</td></tr>}</tfoot>
+      {total == null && <tr><td colSpan={4}>Для части позиций оптовая цена не указана.</td></tr>}</tfoot>
   </table>;
 }
 
-function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
+function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, saveReference, loadExample, onSubmit }) {
   const ref = useRef(null);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState('');
+  const [typed, setTyped] = useState(null);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const lastEdit = useRef(0);
+  const examples = draft.length ? [] : exampleDraft(stock);
   const chosen = edit || panel.item;
   const raw = chosen && stock.find(row => sameProduct(row, chosen));
   const item = raw && stockForDisplay(raw);
@@ -264,22 +293,45 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove }) {
   async function deleteRow(row) {
     try { await remove(row); setError(''); } catch (failure) { setError(failure.message); }
   }
+  async function changeReference(value) {
+    const edit = ++lastEdit.current;
+    setTyped(value);
+    try {
+      await saveReference(value);
+      if (edit === lastEdit.current) { setTyped(null); setError(''); }
+    } catch (failure) { if (edit === lastEdit.current) setError(failure.message); }
+  }
+  async function send() {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    try { await onSubmit(typed ?? reference); }
+    catch (failure) { setError(failure.message); }
+    finally { sendingRef.current = false; setSending(false); }
+  }
+  function close() { if (!sendingRef.current) onClose(); }
   return <dialog className="bottom-sheet" ref={ref} aria-labelledby="order-draft-heading"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === ref.current && event.clientY < ref.current.getBoundingClientRect().top) onClose(); }}>
+    onCancel={event => { event.preventDefault(); close(); }}
+    onClick={event => { if (event.target === ref.current && event.clientY < ref.current.getBoundingClientRect().top) close(); }}>
     <div className="sheet-grip" aria-hidden="true" />
     <header className="sheet-heading"><h2 id="order-draft-heading">{chosen ? 'В заказ' : 'Мой заказ'}</h2>
-      <button className="square-button" type="button" onClick={onClose} aria-label="Закрыть"><X size={20} /></button>
+      <button className="square-button" type="button" disabled={sending} onClick={close} aria-label="Закрыть"><X size={20} /></button>
     </header>
     {chosen && (item
       ? <QuantityForm key={lineId(chosen)} item={item} original={edit} draft={draft} save={save} onSaved={() => edit ? setEdit(null) : onClose()} />
       : <p className="sheet-content">Этой позиции больше нет в остатках.</p>)}
     {!chosen && <div className="sheet-content draft-content">
-      <p className="draft-note">Черновик заказа сохраняется в этом браузере.</p>
-      {draft.length === 0 && <div className="draft-empty"><span className="paper-driver" aria-hidden="true" /><p>Заказ пока пуст</p><small>Выберите покрытие и нажмите «В заказ».</small></div>}
-      {draft.length > 0 && <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />}
+      {draft.length === 0 && <div className="draft-empty"><span className="paper-driver" aria-hidden="true" /><p>Заказ пока пуст</p><small>Выберите покрытие и нажмите «В заказ».</small>
+        {examples.length === 4 && <button type="button" className="inline-link" onClick={async () => {
+          try { await loadExample(examples); setError(''); } catch (failure) { setError(failure.message); }
+        }}>Добавить пример на 4 позиции</button>}</div>}
+      {draft.length > 0 && <fieldset className="draft-checkout" disabled={sending}>
+        <OrderReferenceField value={typed ?? reference} onChange={event => changeReference(event.target.value)} />
+        <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />
+        <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
+      </fieldset>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button className="primary-button" type="button" onClick={onClose}>Продолжить подбор</button>
+      <button className={draft.length ? 'secondary-button' : 'primary-button'} disabled={sending} type="button" onClick={close}>Продолжить подбор</button>
     </div>}
   </dialog>;
 }

@@ -1,3 +1,4 @@
+import { OrderReferenceField } from './OrderContents';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, MessageSquare, X } from 'lucide-react';
 import { area } from './stock-view';
@@ -135,7 +136,7 @@ export function InquirySheet({ panel, product, onClose, onSubmit }) {
         <CalendarField label="К какой дате нужен товар?" name="neededOn" /></div><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
       {mode === 'reply' && <ReplyForm row={row} />}
-      {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} />
+      {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />
         <dl className="detail-list"><div><dt>Опт за {unit}</dt><dd>{price == null ? 'Уточняется' : cash(price)}</dd></div>
           <div><dt>Сумма заказа</dt><dd>{price == null ? 'Уточняется' : cash(Math.round(row.reply.qty * Math.round(price * 100)) / 100)}</dd></div></dl></>}
       {error && <p className="form-error" role="alert">{error}</p>}

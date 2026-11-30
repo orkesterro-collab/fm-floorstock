@@ -1,5 +1,6 @@
-import { canSeeInquiry } from './inquiries.js';
+import { canSeeInquiry, minskDay } from './inquiries.js';
 import { isOpenOrder, normalizeOrderStage, orderStages, sentStatus } from './order-status.js';
+import { orderReference, quoteDraft } from './order-items.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
@@ -43,6 +44,16 @@ export function updateDemoCatalogue(state) {
    order.paidAmount = example.paidAmount;
    if (order.id === 'ФС-2412') order.shipBy = order.date;
   }
+  if (order?.id === 'ФС-2412' && order.name === 'Травертин светлый' &&
+    !order.items && !Object.hasOwn(order, 'reference') && !order.notes?.length) {
+   order.reference = '341';
+   order.items = [
+    {sku:order.sku, name:order.name, qty:31.2, unit:'м²'},
+    {sku:'KL-02', name:'Клей для винила', qty:2, unit:'вед.'},
+    {sku:'PL-80', name:'Плинтус белый 80 мм', qty:6, unit:'шт.'},
+    {sku:'PR-01', name:'Профиль стыковочный', qty:1, unit:'шт.'},
+   ];
+  }
  }
  return state;
 }
@@ -85,6 +96,44 @@ export const demoId=()=>{
  const hex=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 };
+
+export function placeDraftOrder(state, user, shop, draft, catalogue, now = new Date()) {
+ const staff = user.role === 'admin';
+ const author = state.people.find(person => person.id === user.id && person.shop === shop && !person.pending);
+ check(state.shops.some(entry => entry.id === shop) && (staff ||
+  (user.shop === shop && ['seller','director'].includes(user.role) && author?.role === user.role)), 'Нет доступа к оформлению заказа.');
+ const token = word(draft.token);
+ const previous = state.orders.find(order => order.shop === shop && order.createdBy === user.id && order.draftToken === token);
+ if (previous) return previous;
+ check(Array.isArray(draft.rows) && draft.rows.length, 'Добавьте позиции в заказ.');
+ const reference = orderReference(draft.reference);
+ const stock = state.stock.map(product => ({ ...product, ...catalogue?.get(product.sku) }));
+ const { lines, total } = quoteDraft(draft.rows, stock);
+ const items = lines.map(({row, product, price, cents}, index) => {
+  check(product && product.warehouses.some(warehouse => warehouse.name === row.warehouse),
+   'Обновите позицию в корзине — ' + row.name + '.');
+  check(num(row.qty) > 0 && (!row.unit || row.unit === (product.unit || 'м²')), 'Проверьте количество и единицу позиции «' + row.name + '».');
+  check(!draft.prices || draft.prices[index] === price, 'Цена позиции «' + row.name + '» изменилась. Проверьте корзину.');
+  if (price != null) num(price);
+  return {
+   ...row, name:product.name, unit:product.unit || 'м²', unitPrice:price,
+   amount:cents == null ? null : cents / 100, prepayment:product.prepayment ?? null,
+  };
+ });
+ if (total != null) num(total);
+ const last = state.orders.reduce((largest, order) => {
+  const number = /^ФС-(\d+)$/.exec(order.id);
+  return number ? Math.max(largest, Number(number[1])) : largest;
+ }, 0);
+ check(Number.isSafeInteger(last + 1), 'Не удалось присвоить номер заказу.');
+ const order = {
+  id:'ФС-' + (last + 1), shop, seller:staff ? '' : user.id, createdBy:user.id, draftToken:token,
+  reference, items, amount:total, paidAmount:0, status:sentStatus, date:minskDay(now), saleDate:'', revision:1,
+ };
+ state.orders.push(order);
+ return order;
+}
+
 export function apply(s,u,a){
  const admin=u.role==='admin',director=u.role==='director';
  if(a.type==='order-note'){
@@ -124,7 +173,8 @@ export function apply(s,u,a){
     ['packs','boards'].includes(x.packsale), 'Проверьте площадь пачки, количество досок и способ продажи');
    pack = {area, boards, split: x.packsale === 'boards'};
   }
-  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+  const unit = x.unit || prior.get(sku)?.unit;
+  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop),status=normalizeOrderStage(o.status);
@@ -135,9 +185,12 @@ export function apply(s,u,a){
  const id=word(o.id), idx=s.orders.findIndex(x=>x.id===id&&x.shop===o.shop);
  if(idx>=0&&s.orders[idx].revision>=o.revision)return;
  const previous=s.orders[idx];
- const unpriced=previous?.inquiryId && o.amount==null;
+ const unpriced=(previous?.inquiryId || previous?.items?.length) && o.amount==null;
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
- const row={...previous,id,shop:o.shop,seller:o.seller||'',sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3),amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
+ const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ if(idx<0 && o.reference!==undefined) row.reference=orderReference(o.reference);
+ if(idx<0 && o.unit) row.unit=word(o.unit);
  if(o.prepayment!==undefined) row.prepayment=o.prepayment===null?null:fixed(num(o.prepayment,100),2);
  if(o.paidAmount!==undefined) row.paidAmount=fixed(o.paidAmount,2);
  if(o.shipBy!==undefined) {

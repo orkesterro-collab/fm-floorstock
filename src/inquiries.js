@@ -1,4 +1,6 @@
 import { sentStatus } from './order-status.js';
+import { orderPrice, orderReference } from './order-items.js';
+export { orderPrice } from './order-items.js';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
 export const minskDay = (now = new Date()) => calendar.format(now);
@@ -68,10 +70,6 @@ export function canSeeInquiry(row, user) {
 export const isPendingInquiry = row => !row.orderId && (!row.reply || row.reply.kind === 'checking');
 export const defaultOrdersTab = inquiries => inquiries.some(isPendingInquiry) ? 'requests' : 'orders';
 
-export function orderPrice(product) {
-  return product?.promo ?? (product?.wholesale === undefined ? product?.price : product.wholesale) ?? null;
-}
-
 // All mutations run on the newest cabinet snapshot under the same storage lock.
 export function updateInquiry(state, user, action, productTerms, now = new Date()) {
   const today = minskDay(now);
@@ -117,7 +115,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   for (let suffix = 2; state.orders.some(order => order.shop === row.shop && order.id === id); suffix++) id = base + '-' + suffix;
   const { qty, deliveryOn } = row.reply;
   state.orders.push({
-    id, shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
+    id, reference: orderReference(action.reference), shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
     sku: row.sku, source: row.source, name: row.name, unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,

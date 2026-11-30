@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, demo, empty, totals, updateDemoCatalogue, visible } from '../src/model.js';
+import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visible } from '../src/model.js';
+import { exampleDraft, orderItems } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 
@@ -15,6 +16,64 @@ function fixture() {
  return state;
 }
 const order = (changes = {}) => ({ id: 'ФС-1', shop: 'a', seller: 'seller-a', sku: 'Д-1', name: 'Дуб', qty: 2.5, amount: 199.99, status: 'Отгружен', date: '2026-11-01', saleDate: '2026-11-02', revision: 1, ...changes });
+
+test('checkout keeps a whole cart together, including quantities, prices, the partner reference and ownership', () => {
+ const state = fixture();
+ const source = 'Склад';
+ state.stock = [
+  {sku:'Д-1', name:'Дуб светлый', unit:'м²', price:100, promo:50.25, prepayment:50},
+  {sku:'К-2', name:'Клей', unit:'вед.', price:12.99, prepayment:100},
+  {sku:'П-3', name:'Плинтус', unit:'шт.', price:6, prepayment:0},
+  {sku:'СТ-4', name:'Стыковочный профиль', unit:'м', price:10, prepayment:0},
+ ].map(product => ({ ...product, qty:200, source }));
+ const quantities = [31.215, 2, 6, 1.5];
+ const rows = state.stock.map(({sku,name,unit}, i) => ({sku,name,unit,source,warehouse:source,qty:quantities[i]}));
+ const cart = {token:'draft-1', reference:'  00341 / Иванова-А  ', rows};
+ assert.throws(() => placeDraftOrder(state, seller, 'a', {...cart, prices:[45,12.99,6,10]}), /Цена позиции/);
+ assert.equal(state.orders.length, 0);
+ const saved = placeDraftOrder(state, seller, 'a', cart);
+ assert.deepEqual(saved.items.map(line => [line.qty,line.unit]), [[31.215,'м²'],[2,'вед.'],[6,'шт.'],[1.5,'м']]);
+ assert.equal(saved.reference, '00341 / Иванова-А');
+ assert.equal(saved.seller, seller.id);
+ assert.equal(saved.status, 'Выслан');
+ assert.equal(saved.amount, 1645.53);
+ assert.equal(placeDraftOrder(state, seller, 'a', cart), saved);
+ assert.equal(state.orders.length, 1);
+ for (const query of ['00341',' иВанова-а ','00341 профиль','СТ-4','Клей']) {
+  assert.deepEqual(orderFilterView(visible(state, admin).orders, query, '', saved.date).rows,[saved]);
+ }
+ assert.deepEqual(visible(state, state.people.at(-1)).orders, []);
+ assert.throws(() => placeDraftOrder(state, seller, 'b', cart), /Нет доступа/);
+ apply(state, admin, {type:'order',order:{...saved, revision:2, status:'Принят'}});
+ const accepted = state.orders[0];
+ assert.deepEqual(accepted.items, saved.items);
+ assert.equal(accepted.reference, saved.reference);
+ assert.equal(remainingPrepayment(accepted), 810.26);
+ assert.deepEqual(attentionLabels(accepted, accepted.date), ['Требует оплаты']);
+ assert.notEqual(placeDraftOrder(state, seller, 'a', {...cart,token:'draft-2'}).id, saved.id);
+});
+
+test('legacy single rows, the four-position example and unpriced cart lines remain usable', () => {
+ const state = demo();
+ const user = state.people.find(person => person.id === 'boss');
+ const example = state.orders.find(entry => entry.reference === '341');
+ assert.equal(example.seller, user.id);
+ assert.equal(orderItems(example).length, 4);
+ const legacy = state.orders.find(entry => !entry.items);
+ assert.deepEqual(orderItems(legacy),[legacy]);
+ const rows = exampleDraft(state.stock);
+ assert.equal(rows.length, 4);
+ const terms = new Map([[rows[3].sku, { wholesale:null }]]);
+ const cart = { rows, token:'unknown', reference:'' };
+ const saved = placeDraftOrder(state, user, user.shop, cart, terms);
+ assert.equal(saved.amount, null);
+ assert.equal(saved.reference, '');
+ assert.throws(() => apply(state, admin, {type:'order',order:{...saved, revision:2, status:'Отгружен', saleDate:saved.date}}), /сумму/);
+ const count = state.orders.length;
+ state.stock = state.stock.filter(product => product.sku !== rows[3].sku);
+ assert.throws(() => placeDraftOrder(state,user,user.shop,{...cart,token:'outdated'}), /Обновите позицию/);
+ assert.equal(state.orders.length,count);
+});
 
 test('role views scope shops, people, orders and plans; emails stay out of views', () => {
  const state = fixture();

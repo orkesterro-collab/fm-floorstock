@@ -86,7 +86,24 @@
 .order-legend li strong, .order-legend li div > span { display: block; }
 .order-legend li strong { font-weight: 650; }
 .order-legend li div > span { margin-top: 2px; font-size: .8125rem; color: var(--muted); }
-.order-owner { display: block; margin: -9px 0 10px; color: var(--muted); font-size: .8125rem; }
+.order-card { position: relative; padding: 12px 14px; }
+.order-card-top { align-items: baseline; gap: 6px; }
+.order-card-open { min-width: 0; padding: 0; text-align: left; font-size: .9375rem; line-height: 1.35; overflow-wrap: anywhere; }
+.order-card-open::after { content: ''; position: absolute; inset: 0; border-radius: 15px; }
+.order-card-open:focus-visible { outline: none; }
+.order-card-open:focus-visible::after { outline: 2px solid #444; outline-offset: 2px; }
+.order-card-top time { white-space: nowrap; font-size: .75rem; }
+.order-reference { color: #555; }
+.order-contents { width: 100%; margin: 6px 0; border-collapse: collapse; font-size: .9375rem; line-height: 1.25; }
+.order-contents tr + tr { border-top: 1px solid #eee; }
+.order-contents th, .order-contents td { padding: 4px 0; vertical-align: baseline; }
+.order-contents th { text-align: left; overflow-wrap: anywhere; font-weight: 550; }
+.order-contents td { width: 1%; padding-left: 9px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+.order-contents small, .order-detail-reference small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.order-detail-reference strong { overflow-wrap: anywhere; }
+.order-reference-field > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 9px; }
+.order-reference-field small { font-size: .75rem; color: var(--muted); font-weight: 400; }
+.order-owner { display: block; margin: 0 0 7px; color: var(--muted); font-size: .8125rem; }
 .order-notes { margin: 0 20px 22px; border-top: 1px solid var(--line); }
 .order-notes summary { padding-block: 13px; font-weight: 600; cursor: pointer; }
 .order-notes article { padding-block: 9px; border-bottom: 1px solid var(--line); }
