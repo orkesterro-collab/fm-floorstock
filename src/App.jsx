@@ -5,7 +5,7 @@ import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import { defaultOrdersTab, isPendingInquiry, minskDay as today, updateInquiry } from './inquiries';
-import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus } from './order-status';
+import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes from './OrderNotes';
 import OrderContents, { OrderReferenceField } from './OrderContents';
@@ -25,7 +25,8 @@ const PAGES = {
 };
 const PRIMARY_PAGES = ['Обзор', 'Остатки', 'Заказы', 'Ещё'];
 const ORDER_TABS = [['requests', 'Запросы'], ['orders', 'Заказы']];
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы' };
+const ARCHIVE_HASH = '#orders/shipped';
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы' };
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
@@ -61,6 +62,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
   const info = [
     ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
+    ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
     ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
   ];
   if (order.inquiryId) info.push(['Основание', 'Запрос № ' + order.inquiryNumber], ['Согласованная поставка', dateLabel(order.deliveryOn)]);
@@ -121,7 +123,8 @@ export default function App() {
   const [inquiryPanel, setInquiryPanel] = useState(null);
   const [month, setMonth] = useState(period());
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [filter, setFilter] = useState(() => window.location.hash === ARCHIVE_HASH ? shippedStatus : '');
   const [orderDay, setOrderDay] = useState(today);
   const [modal, setModal] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -170,12 +173,18 @@ export default function App() {
   const percentage = target ? Math.round(sales / target * 100) : 0;
   const pendingOrders = listOrders.filter(isOpenOrder);
   const personName = id => sample.people.find(person => person.id === id && person.shop === shopId)?.name || 'Без привязки';
-  const list = orderFilterView(listOrders, query, filter, orderDay);
+  const inArchive = filter === shippedStatus;
+  const searchText = inArchive ? archiveQuery : query;
+  const setSearchText = inArchive ? setArchiveQuery : setQuery;
+  const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery);
   const morePages = logist ? ['Запросы'] : ['Запросы', 'Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
   const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
   const preferredTab = defaultOrdersTab(inquiries);
-  const [orderTab, setOrderTab] = useState(() => window.location.hash === '#requests' ? 'requests' : preferredTab);
+  const [orderTab, setOrderTab] = useState(() => {
+    if (window.location.hash === ARCHIVE_HASH) return 'orders';
+    return window.location.hash === '#requests' ? 'requests' : preferredTab;
+  });
   const ordersPage = page === 'Заказы';
   useEffect(() => {
     if (ordersPage && filter !== list.active) setFilter(list.active);
@@ -184,19 +193,23 @@ export default function App() {
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
 
-  function go(nextPage, { nextRole = role, tab } = {}) {
+  function go(nextPage, { nextRole = role, tab, orderStage = '' } = {}) {
     const partnerRequests = nextPage === 'Запросы' && nextRole !== 'logist';
     const destination = partnerRequests ? 'Заказы' : nextPage;
     if (destination === 'Заказы') setOrderTab(partnerRequests ? 'requests' : tab ?? preferredTab);
-    const hashes = { 'Остатки': 'stock', 'Заказы': 'orders', 'Запросы': partnerRequests ? 'requests' : 'logist' };
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderStage === shippedStatus ? ARCHIVE_HASH : 'orders', 'Запросы': partnerRequests ? 'requests' : 'logist' };
     setPageHash(hashes[nextPage] || '');
-    setPage(destination); setQuery(''); setFilter('');
+    setPage(destination); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
   }
   function selectOrderTab(tab) {
     setOrderTab(tab);
-    setPageHash('orders');
+    setPageHash(tab === 'orders' && inArchive ? ARCHIVE_HASH : 'orders');
+  }
+  function selectOrderFilter(stage) {
+    setFilter(stage);
+    setPageHash(stage === shippedStatus ? ARCHIVE_HASH : 'orders');
   }
   function changeShop(id) {
     setDraftPanel(null);
@@ -211,7 +224,8 @@ export default function App() {
       return;
     }
     setModal(null); setDraftPanel(null); setInquiryPanel(null);
-    go(hash === '#requests' ? 'Запросы' : HASH_PAGES[hash] || 'Обзор');
+    if (hash === ARCHIVE_HASH) go('Заказы', { tab: 'orders', orderStage: shippedStatus });
+    else go(hash === '#requests' ? 'Запросы' : HASH_PAGES[hash] || 'Обзор');
   });
   useEffect(() => {
     const follow = () => followBookmark();
@@ -292,18 +306,25 @@ export default function App() {
   function resetDemo() { try { const fresh = demo(); persist(fresh); changeProfile(fresh.people.find(person => person.id === 'boss')); setMonth(period()); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
   function orderCards(rows, inList = false) {
     if (!rows.length) {
+      if (inList && inArchive) {
+        if (archiveQuery.trim()) return <Empty icon={Search} title="В архиве ничего не найдено" text="Проверьте номер заказа, пометку или название товара." />;
+        return <Empty icon={Truck} title={(onlyMine ? 'Ваших отгрузок' : 'Отгрузок') + ' за ' + list.archiveYear + ' год пока нет'}
+          text={onlyMine ? 'Снимите галочку «Только мои», чтобы посмотреть отгрузки компании.' : undefined} />;
+      }
       if (inList && (query || list.active)) return <Empty title="Заказы не найдены" text="Попробуйте другое название или статус." />;
-      if (inList && onlyMine) return <Empty title="У вас пока нет заказов" text="Снимите галочку «Только мои», чтобы увидеть заказы компании." />;
-      return <Empty title="Заказов пока нет" />;
+      if (inList && onlyMine) return <Empty title="У вас пока нет текущих заказов" text="Снимите галочку «Только мои», чтобы увидеть заказы компании." />;
+      return <Empty title="Текущих заказов пока нет" />;
     }
     return <div className="order-list">{rows.map(order => {
       const labels = attentionLabels(order, orderDay);
       const owner = inList && !onlyMine ? personName(order.seller) : '';
+      const archived = inList && inArchive;
+      const date = archived ? order.saleDate : order.date;
       return <article className="order-card" key={`${order.shop}/${order.id}`}>
         <div className="order-card-top"><button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
           aria-label={['Заказ ' + order.id, order.reference, order.status, ...labels, owner].filter(Boolean).join(', ')}>
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> / {order.reference}</span>}
-        </button><time className="secondary-text" dateTime={order.date}>{dateLabel(order.date)}</time></div>
+        </button><time className="secondary-text" dateTime={date} title={archived ? 'Дата отгрузки' : 'Дата заказа'}>{dateLabel(date)}</time></div>
         <OrderContents order={order} />
         {owner && <span className="order-owner">{owner}</span>}
         <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
@@ -340,7 +361,7 @@ export default function App() {
         <div className="metric-grid"><button className="metric-card" onClick={() => go('Заказы', { tab: 'orders' })}><span className="metric-label"><Package size={19} />В работе</span><strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong><span className="metric-foot">От отправки до выдачи</span></button><button className="metric-card" onClick={() => go('Баллы')}><span className="metric-label"><Coins size={19} />{seller ? 'Мои баллы' : 'Баллы команды'}</span><strong>{money(points)}<small>балл.</small></strong><span className="metric-foot">За отгрузки в месяце</span></button></div>
         {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => go('Планы продаж')}>Открыть</button></div></section>}
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={month} sold={sold} target={target} /></section>
-        <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все заказы</button></SectionTitle>{orderCards(listOrders.slice(0, 3))}</section>
+        <section className="recent-section"><SectionTitle title="Текущие заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все текущие</button></SectionTitle>{orderCards(pendingOrders.slice(0, 3))}</section>
       </>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
@@ -352,9 +373,12 @@ export default function App() {
         onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />
       </div>}
       {ordersPage && <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" hidden={orderTab !== 'orders'}>
-        {admin && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
-        <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" /><input aria-label="Поиск заказа" value={query} onChange={event => setQuery(event.target.value)} placeholder="Номер, пометка или товар" />{query && <button aria-label="Очистить поиск" onClick={() => setQuery('')}><X size={18} /></button>}</label>
-          <OrderFilters view={list} onSelect={setFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined} />
+        {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
+        <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
+          <input aria-label={inArchive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'} value={searchText}
+            onChange={event => setSearchText(event.target.value)} placeholder={inArchive ? 'Поиск в архиве отгрузок' : 'Номер, пометка или товар'} />
+          {searchText && <button aria-label="Очистить поиск" onClick={() => setSearchText('')}><X size={18} /></button>}</label>
+          <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined} />
         </div>
         {orderCards(list.rows, true)}
         <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />

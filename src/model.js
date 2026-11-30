@@ -1,5 +1,5 @@
 import { canSeeInquiry, minskDay } from './inquiries.js';
-import { isOpenOrder, normalizeOrderStage, orderStages, sentStatus } from './order-status.js';
+import { isOpenOrder, normalizeOrderStage, orderStages, sentStatus, validDate } from './order-status.js';
 import { orderReference, quoteDraft } from './order-items.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
@@ -88,7 +88,6 @@ const word=(v,n=160)=>{check(typeof v==='string'&&v.trim()&&v.trim().length<=n,'
 const num=(v,max=1e9)=>{check(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max,'Проверьте числовое значение');return v};
 const fixed=(v,ds)=>{num(v);return Number(v.toFixed(ds))};
 const validMonth=v=>/^\d{4}-(0[1-9]|1[012])$/.test(v);
-const validDate=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const date=new Date(v+'T12:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===v};
 // Local demo identifiers only. getRandomValues also works when HTTP hides randomUUID.
 export const demoId=()=>{
  const c=globalThis.crypto;if(typeof c.randomUUID==='function')return c.randomUUID();

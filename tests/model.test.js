@@ -4,6 +4,7 @@ import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visib
 import { exampleDraft, orderItems } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
+import { minskDay } from '../src/inquiries.js';
 
 const admin = { id: 'fs', role: 'admin' };
 const director = { id: 'director-a', shop: 'a', role: 'director' };
@@ -230,6 +231,54 @@ test('priority keys reflect the named employee, company and search before the st
  assert.equal(found.active, '');
  assert.deepEqual(found.rows.map(row => row.id), ['ФС-2']);
  assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0});
+});
+
+test('the shipment archive uses the shipment date and rolls over at Minsk New Year', () => {
+ const stillOpen = order({id:'Текущий', status:'Принят', date:'2025-10-01', saleDate:''});
+ const january = order({id:'Январь', date:'2025-12-20', saleDate:'2026-01-01'});
+ const december = order({id:'Декабрь', date:'2025-10-10', saleDate:'2026-12-31'});
+ const lastYear = order({id:'2025', saleDate:'2025-12-31'});
+ const nextYear = order({id:'2027', saleDate:'2027-01-01'});
+ const rows = [stillOpen, january, lastYear, nextYear, december, order({saleDate:''}), order({saleDate:'2026-02-30'})];
+ const before = minskDay(new Date('2026-12-31T20:59:59Z'));
+ const after = minskDay(new Date('2026-12-31T21:00:00Z'));
+ const archive = orderFilterView(rows, '', 'Отгружен', before);
+ assert.equal(archive.archiveYear, '2026');
+ assert.deepEqual(archive.rows, [december, january]);
+ assert.deepEqual(orderFilterView(rows, '', '', before).rows, [stillOpen]);
+ assert.deepEqual(orderFilterView(rows, 'Январь', '', before).rows, []);
+ assert.deepEqual(orderFilterView(rows, '', 'Отгружен', after).rows, [nextYear]);
+ assert.deepEqual(orderFilterView(rows, '', '', after).rows, [stillOpen]);
+});
+
+test('archive and current search keep their own terms, order lines, employee scope and counts', () => {
+ const state = fixture(), day = '2026-11-30';
+ const open = order({status:'Принят', shipBy:day, name:'Ясень', saleDate:''});
+ const shipped = order({id:'ФС-77', seller:'director-a', reference:'00341 / Иванова', items:[
+  {sku:'Я-5', name:'Ясень', qty:4, unit:'м²'}, {sku:'КЛ-14', name:'Клей', qty:2, unit:'шт.'},
+ ]});
+ state.orders = [open, shipped, {...shipped, id:'ФС-76', saleDate:'2025-12-31'},
+  {...shipped, shop:'b', id:'Другой магазин'}];
+ const company = visible(state, seller).orders, mine = company.filter(row => row.seller === seller.id);
+ const archive = term => orderFilterView(company, 'Ясень', 'Отгружен', day, term);
+ assert.deepEqual(archive('').rows,[shipped]);
+ for (const term of ['КЛ-14', '00341 Иванова','фс-77', 'клей']) assert.deepEqual(archive(term).rows,[shipped]);
+ assert.deepEqual(archive('нет совпадений').rows,[]);
+ assert.deepEqual(archive('нет совпадений').alertCounts,{'Требует оплаты':0,'Требует отгрузки':1});
+ assert.deepEqual(orderFilterView(company, 'Другой поиск', 'Отгружен', day, 'КЛ-14').rows,[shipped]);
+ assert.deepEqual(orderFilterView(company, 'Ясень', '', day, 'КЛ-14').rows,[open]);
+ assert.deepEqual(orderFilterView(mine, 'Ясень', 'Отгружен', day, 'КЛ-14').rows,[]);
+});
+
+test('a confirmed shipment moves from current search to the archive immediately', () => {
+ const state = fixture(), day = '2026-01-03';
+ const ready = order({id:'ФС-91', date:'2025-12-22', status:'Готов к выдаче', saleDate:''});
+ apply(state, admin, {type:'order',order:ready});
+ assert.deepEqual(orderFilterView(state.orders,'ФС-91','',day).rows.map(row => row.id),[ready.id]);
+ assert.deepEqual(orderFilterView(state.orders,'ФС-91','Отгружен',day).rows,[]);
+ apply(state, admin, {type:'order',order:{...ready,status:'Отгружен',saleDate:day,revision:2}});
+ assert.deepEqual(orderFilterView(state.orders,'ФС-91','',day).rows,[]);
+ assert.deepEqual(orderFilterView(state.orders,'ФС-91','Отгружен',day).rows.map(row => row.id),[ready.id]);
 });
 
 test('a colleague can append a signed note within their company without changing ownership or fulfilment', () => {
