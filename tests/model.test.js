@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, demo, empty, totals, updateDemoCatalogue, visible } from '../src/model.js';
-import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderStages, remainingPrepayment } from '../src/order-status.js';
+import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 
 const admin = { id: 'fs', role: 'admin' };
@@ -30,7 +30,7 @@ test('role views scope shops, people, orders and plans; emails stay out of views
  assert.deepEqual(directorView.people.map(x => x.id), ['director-a', 'seller-a']);
  assert.deepEqual(directorView.plans, { 'a/2026-11': 1000 });
  const sellerView = visible(state, seller);
- assert.deepEqual(sellerView.orders.map(x => x.id), ['ФС-1']);
+ assert.deepEqual(sellerView.orders.map(x => x.id), ['ФС-1', 'ФС-2']);
  assert.deepEqual(sellerView.people.map(x => x.shop), ['a']);
  assert.deepEqual(sellerView.plans, {});
  for (const view of [adminView, directorView, sellerView]) assert.ok(view.people.every(person => !Object.hasOwn(person, 'email')));
@@ -111,10 +111,10 @@ test('invalid calendar dates and versions fail before changing orders', () => {
 test('approved orders can match their stage and both attention filters independently', () => {
  const day = '2026-11-30';
  const ready = order({ status:'Готов к выдаче', amount:199.99, prepayment:50, paidAmount:99.99, shipBy:day });
- assert.deepEqual(orderStages, ['Выслан','Принят','Комплектуется','Готов к выдаче','Отгружен']);
+ assert.deepEqual(orderStages, ['Выслан','Принят','Готов к выдаче','Отгружен']);
  assert.deepEqual(orderAlerts, ['Требует оплаты','Требует отгрузки']);
  assert.equal(remainingPrepayment(ready), 0.01);
- for (const status of ['Принят','Комплектуется','Готов к выдаче']) {
+ for (const status of ['Принят','Готов к выдаче']) {
   const row = {...ready, status};
   assert.deepEqual(attentionLabels(row, day), orderAlerts);
   for (const filter of ['', status, ...orderAlerts]) assert.ok(matchesOrderFilter(row, filter, day));
@@ -145,6 +145,69 @@ test('order updates save individual terms, validate them atomically and preserve
  apply(s, admin, {type:'order', order:{...s.orders[0], paidAmount:50, shipBy:'', revision:3}});
  assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), []);
  assert.deepEqual(visible(s, seller).orders, s.orders);
+});
+
+test('priority keys reflect the named employee, company and search before the stage filter', () => {
+ const state = fixture(), day = '2026-11-30';
+ state.orders = [
+  order({status:'Принят', prepayment:50, seller:'seller-a', name:'Дуб тёмный'}),
+  order({id:'ФС-2', status:'Готов к выдаче', shipBy:day, seller:'director-a', name:'Ясень натуральный'}),
+  order({id:'ФС-3', status:'Выслан', seller:'', name:'Бук'}),
+  order({shop:'b', seller:'seller-a', status:'Принят', prepayment:100, shipBy:day}),
+ ];
+ const company = visible(state, seller).orders, mine = company.filter(row => row.seller === seller.id);
+ assert.equal(company.length, 3);
+ assert.equal(mine.length, 1);
+ const [payment, shipping] = orderAlerts;
+ const all = orderFilterView(company, '', 'Выслан', day);
+ assert.deepEqual(all.alertCounts, {[payment]:1,[shipping]:1});
+ assert.deepEqual(all.rows.map(row => row.id), ['ФС-3']);
+ const scoped = orderFilterView(mine, '', shipping, day);
+ assert.equal(scoped.active, '');
+ assert.deepEqual(scoped.alertCounts, {[payment]:1,[shipping]:0});
+ assert.equal(scoped.rows.length, 1);
+ const found = orderFilterView(company, '  ЯСЕНЬ  ', payment, day);
+ assert.deepEqual(found.alertCounts, {[payment]:0,[shipping]:1});
+ assert.equal(found.active, '');
+ assert.deepEqual(found.rows.map(row => row.id), ['ФС-2']);
+ assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0});
+});
+
+test('a colleague can append a signed note within their company without changing ownership or fulfilment', () => {
+ const s = fixture();
+ s.people.find(p => p.id === seller.id).name = 'Иван Петров';
+ const original = order({status:'Готов к выдаче', seller:'director-a'});
+ s.orders = [original, order({shop:'b', seller:'seller-b', status:'Принят'})];
+ const note = {type:'order-note', shop:'a', orderId:original.id, noteId:'n1', text:'Уточнил время самовывоза'};
+ assert.throws(() => apply(s, seller, {...note, shop:'b'}));
+ assert.throws(() => apply(s, {id:'logist',role:'logist'}, note));
+ assert.throws(() => apply(s, seller, {...note,text:' '}));
+ apply(s, seller, note); apply(s, seller, note);
+ assert.equal(original.notes.length, 1);
+ assert.equal(original.notes[0].author, seller.id);
+ assert.equal(original.notes[0].name, 'Иван Петров');
+ assert.equal(original.seller, 'director-a');
+ assert.equal(original.revision, 1);
+ assert.equal(original.status, 'Готов к выдаче');
+ assert.throws(() => apply(s, seller, {type:'order', order:{...original, status:'Отгружен', revision:2}}));
+ apply(s, admin, {type:'order', order:order({seller:original.seller, revision:2})});
+ assert.deepEqual(s.orders[0].notes, original.notes);
+ assert.throws(() => apply(s, seller, {...note, noteId:'n2'}), /закрыт/);
+ assert.equal(s.orders[1].notes, undefined);
+});
+
+test('a saved or imported packing stage stays accepted until pickup readiness is confirmed', () => {
+ const state = fixture();
+ const legacy = order({status:'Комплектуется', saleDate:'', prepayment:50, paidAmount:12, shipBy:'2026-11-30', revision:3});
+ state.orders = [structuredClone(legacy)];
+ updateDemoCatalogue(state);
+ assert.deepEqual(state.orders[0], {...legacy, status:'Принят'});
+ assert.deepEqual(attentionLabels(state.orders[0], '2026-11-30'), orderAlerts);
+ assert.deepEqual(orderFilterView(state.orders, '', 'Готов к выдаче', '2026-11-30').rows, []);
+ apply(state, admin, {type:'order', order:{...legacy, revision:4}});
+ assert.equal(state.orders[0].status, 'Принят');
+ apply(state, admin, {type:'order', order:{...legacy, status:'Готов к выдаче', revision:5}});
+ assert.equal(state.orders[0].status, 'Готов к выдаче');
 });
 
 test('demo examples illustrate the new filters without changing stored approvals or partner edits', () => {

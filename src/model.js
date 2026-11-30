@@ -1,11 +1,12 @@
 import { canSeeInquiry } from './inquiries.js';
-import { orderStages, sentStatus } from './order-status.js';
+import { isOpenOrder, normalizeOrderStage, orderStages, sentStatus } from './order-status.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
 export const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','');
 export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 export function updateDemoCatalogue(state) {
+ for (const order of state.orders) order.status = normalizeOrderStage(order.status);
  const legacy = state.stock.find(item => item.source === '1С УТ · Минск' && item.sku === 'EV-101' && item.name === 'Дуб Вирдия светлый');
  if (legacy) Object.assign(legacy, {sku:'3456', name:'Spc Floor Granit Дуб мироока', type:'SPC'});
  // Illustrative terms for the built-in demo catalogue, including saved demo sessions.
@@ -55,8 +56,9 @@ export function demo(){
  s.stock.push({...s.stock[0],source:'Поставщик · Север',qty:516},{...s.stock[2],source:'Поставщик · Север',qty:260});
  const today=Number(new Intl.DateTimeFormat('ru',{day:'numeric',timeZone:'Europe/Minsk'}).format(new Date()));
  const sold=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
- const recentStages=['Принят','Комплектуется','Готов к выдаче',sentStatus];
- s.orders=[...sold,3250,2400,4260,1860].map((amount,i)=>{const x=s.stock[i%6],date=m+'-'+String(Math.min(today,1+Math.round(i*(today-1)/12))).padStart(2,'0');return {id:'ФС-'+(2401+i),shop:'p-101',seller:i%3?'alex':'lena',sku:x.sku,name:x.name,qty:Math.round(amount/x.price*100)/100,amount,status:i<9?'Отгружен':recentStages[i-sold.length],date,saleDate:i<9?date:'',revision:1}});
+ const recentStages=['Принят','Принят','Готов к выдаче',sentStatus];
+ const recentOwners=['lena','boss','boss','alex'];
+ s.orders=[...sold,3250,2400,4260,1860].map((amount,i)=>{const x=s.stock[i%6],date=m+'-'+String(Math.min(today,1+Math.round(i*(today-1)/12))).padStart(2,'0');return {id:'ФС-'+(2401+i),shop:'p-101',seller:recentOwners[i-sold.length] ?? (i%3?'alex':'lena'),sku:x.sku,name:x.name,qty:Math.round(amount/x.price*100)/100,amount,status:i<9?'Отгружен':recentStages[i-sold.length],date,saleDate:i<9?date:'',revision:1}});
  s.plans['p-101/'+m]=60000;s.plans['p-102/'+m]=35000;
  s.posts=[{id:'p1',kind:'Новости',title:'Пополнение коллекции EVERSENSE',body:'В демонстрационном каталоге обновились остатки светлых древесных декоров. Доступный объём смотрите отдельно по каждому источнику.',date:m+'-01'}, {id:'p2',kind:'Обучение',title:'Как проверить наличие перед заказом',body:'Найдите товар по артикулу. Проверьте доступный метраж на складе Флорсток и дату выгрузки. Остаток поставщика учитывается отдельно. Согласуйте срок поставки перед подтверждением клиенту.',date:m+'-01'}];
  s.feeds=Object.fromEntries([...new Set(s.stock.map(x=>x.source))].map(k=>[k,new Date().toISOString()]));return updateDemoCatalogue(s);
@@ -68,7 +70,7 @@ export function visible(s,user){
   shops:s.shops.map(({id,name})=>({id,name})),people:s.people.map(({id,name})=>({id,name}))};
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
  return {...s,inquiries,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
- orders:s.orders.filter(x=>admin||(x.shop===shop&&(director||x.seller===user.id))),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
+ orders:s.orders.filter(x=>admin||x.shop===shop),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
 }
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
 const word=(v,n=160)=>{check(typeof v==='string'&&v.trim()&&v.trim().length<=n,'Проверьте текстовые поля');return v.trim()};
@@ -85,6 +87,19 @@ export const demoId=()=>{
 };
 export function apply(s,u,a){
  const admin=u.role==='admin',director=u.role==='director';
+ if(a.type==='order-note'){
+  const author=admin?u:s.people.find(p=>p.shop===u.shop&&p.id===u.id&&!p.pending);
+  check(admin||((director||u.role==='seller')&&author&&u.shop===a.shop),'Нет доступа к заказу');
+  const order=s.orders.find(o=>o.shop===a.shop&&o.id===a.orderId);
+  check(order,'Заказ не найден');
+  const id=word(a.noteId), text=word(a.text,1200);
+  const notes=order.notes||[];
+  const existing=notes.find(note=>note.id===id);
+  if(existing){check(existing.author===u.id&&existing.text===text,'Комментарий уже изменился');return}
+  check(isOpenOrder(order),'Заказ уже закрыт');
+  order.notes=[...notes,{id,author:u.id,name:admin?'Флорсток':author.name,text,at:new Date().toISOString()}];
+  return;
+ }
  if(a.type==='plan'){check(admin&&s.shops.some(x=>x.id===a.shop)&&validMonth(a.month),'План задаёт Флорсток');s.plans[a.shop+'/'+a.month]=num(a.amount);return}
  if(a.type==='shop'){check(admin,'Нет доступа');const id=word(a.id);check(/^[a-zA-Z0-9_-]+$/.test(id)&&!s.shops.some(x=>x.id===id),'Нужен уникальный код магазина');s.shops.push({id,name:word(a.name)});return}
  if(a.type==='invite'){
@@ -112,17 +127,17 @@ export function apply(s,u,a){
   return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
- if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop);
+ if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop),status=normalizeOrderStage(o.status);
  check(shop&&(!o.seller||s.people.some(x=>x.id===o.seller&&x.shop===o.shop)),'Проверьте магазин и код сотрудника');
- check((orderStages.includes(o.status)||['Отменён','Возврат'].includes(o.status))&&validDate(o.date)&&Number.isSafeInteger(o.revision)&&o.revision>0,'Проверьте статус, дату и версию');
+ check((orderStages.includes(status)||['Отменён','Возврат'].includes(status))&&validDate(o.date)&&Number.isSafeInteger(o.revision)&&o.revision>0,'Проверьте статус, дату и версию');
  check(!o.saleDate||validDate(o.saleDate),'Проверьте дату реализации');
- check(!['Отгружен','Возврат'].includes(o.status)||validDate(o.saleDate),'Укажите дату реализации');
+ check(!['Отгружен','Возврат'].includes(status)||validDate(o.saleDate),'Укажите дату реализации');
  const id=word(o.id), idx=s.orders.findIndex(x=>x.id===id&&x.shop===o.shop);
  if(idx>=0&&s.orders[idx].revision>=o.revision)return;
  const previous=s.orders[idx];
  const unpriced=previous?.inquiryId && o.amount==null;
- check(!unpriced||!['Отгружен','Возврат'].includes(o.status),'Укажите сумму перед отгрузкой');
- const row={...previous,id,shop:o.shop,seller:o.seller||'',sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3),amount:unpriced?null:fixed(o.amount,2),status:o.status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
+ const row={...previous,id,shop:o.shop,seller:o.seller||'',sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3),amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
  if(o.prepayment!==undefined) row.prepayment=o.prepayment===null?null:fixed(num(o.prepayment,100),2);
  if(o.paidAmount!==undefined) row.paidAmount=fixed(o.paidAmount,2);
  if(o.shipBy!==undefined) {

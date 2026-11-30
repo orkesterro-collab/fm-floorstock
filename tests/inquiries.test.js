@@ -107,7 +107,7 @@ test('confirmed quantity, date, source and promo price carry through one idempot
   assert.equal(order.inquiryId, row.id);
   assert.throws(() => change(staff, {...reply, revision: row.revision}));
   const admin = {id: 'fs', role: 'admin'};
-  apply(state, admin, {type: 'order', order: {...order, status: 'Комплектуется', revision: 2}});
+  apply(state, admin, {type: 'order', order: {...order, status: 'Принят', revision: 2}});
   assert.equal(state.orders.find(order => order.id === row.orderId).inquiryId, row.id);
 });
 

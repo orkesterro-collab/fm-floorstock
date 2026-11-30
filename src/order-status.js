@@ -1,10 +1,11 @@
 export const sentStatus = 'Выслан';
-const openStages = [sentStatus, 'Принят', 'Комплектуется', 'Готов к выдаче'];
+const openStages = [sentStatus, 'Принят', 'Готов к выдаче'];
 export const orderStages = [...openStages, 'Отгружен'];
 export const paymentAlert = 'Требует оплаты';
 export const shippingAlert = 'Требует отгрузки';
 export const orderAlerts = [paymentAlert, shippingAlert];
 
+export const normalizeOrderStage = stage => stage === 'Комплектуется' ? 'Принят' : stage;
 export const isOpenOrder = order => openStages.includes(order.status);
 
 // The agreed percentage and recorded payment belong to this particular order.
@@ -26,4 +27,15 @@ export function attentionLabels(order, day) {
 
 export function matchesOrderFilter(order, filter, day) {
   return !filter || order.status === filter || attentionLabels(order, day).includes(filter);
+}
+
+export function orderFilterView(orders, query, selected, day) {
+  const term = query.trim().toLowerCase();
+  const found = term ? orders.filter(order => [order.id, order.name, order.sku].join(' ').toLowerCase().includes(term)) : orders;
+  const alertCounts = Object.fromEntries(orderAlerts.map(label => [label, 0]));
+  for (const order of found) {
+    for (const label of attentionLabels(order, day)) alertCounts[label]++;
+  }
+  const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
+  return { active, alertCounts, rows: found.filter(order => matchesOrderFilter(order, active, day)) };
 }

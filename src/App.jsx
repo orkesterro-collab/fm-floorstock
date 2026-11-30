@@ -5,7 +5,9 @@ import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import { defaultOrdersTab, isPendingInquiry, minskDay as today, updateInquiry } from './inquiries';
-import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderStages, remainingPrepayment, sentStatus } from './order-status';
+import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus } from './order-status';
+import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
+import OrderNotes from './OrderNotes';
 import { area } from './stock-view';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
@@ -24,6 +26,7 @@ const PRIMARY_PAGES = ['Обзор', 'Остатки', 'Заказы', 'Ещё']
 const ORDER_TABS = [['requests', 'Запросы'], ['orders', 'Заказы']];
 const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы' };
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
+const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
 const initials = name => name.split(' ').slice(0, 2).map(part => part[0]).join('');
 const countLabel = (count, forms) => forms[count % 100 >= 11 && count % 100 <= 14 ? 2 : count % 10 === 1 ? 0 : count % 10 >= 2 && count % 10 <= 4 ? 1 : 2];
@@ -32,6 +35,14 @@ function readState(fallback) {
   try { const value = JSON.parse(localStorage.getItem(STORAGE_KEY)); return validState(value) ? updateDemoCatalogue(value) : fallback; }
   catch { return fallback; }
 }
+function initialProfile() {
+  if (window.location.hash === '#logist') return { role: 'logist' };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PROFILE_KEY));
+    if (saved?.id && saved.shop) return { id: saved.id, shop: saved.shop };
+  } catch { /* Use the initial demo profile. */ }
+  return {};
+}
 function Field({ label, children, hint }) { return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>; }
 function Select({ children, ...props }) { return <span className="select-wrap"><select {...props}>{children}</select><ChevronDown size={18} aria-hidden="true" /></span>; }
 function Empty({ icon: Icon = Package, title, text }) { return <div className="empty-state"><Icon size={30} strokeWidth={1.5} aria-hidden="true" /><h3>{title}</h3>{text && <p>{text}</p>}</div>; }
@@ -39,7 +50,7 @@ function SectionTitle({ title, children }) { return <div className="section-head
 
 function AlertBadges({ labels }) {
   if (!labels.length) return null;
-  return <span className="order-alerts">{labels.map(label => <span className="status order-alert" key={label}>{label}</span>)}</span>;
+  return <span className="order-alerts">{labels.map(label => <span className="status order-alert" key={label}><OrderSymbol status={label} size={14} />{label}</span>)}</span>;
 }
 
 function OrderDetails({ order, day, admin, company, sellerName }) {
@@ -56,7 +67,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   if (order.shipBy) info.push(['Отгрузить до', dateLabel(order.shipBy)]);
   return <>
     <div className="order-detail-title"><span className="secondary-text">{order.sku}</span><h3>{order.name}</h3>
-      <span className="status">{order.status}</span><AlertBadges labels={attentionLabels(order, day)} />
+      <span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><AlertBadges labels={attentionLabels(order, day)} />
       {order.status === sentStatus && <small className="secondary-text">Ожидает подтверждения Флорстока.</small>}
       {order.status === 'Принят' && <small className="secondary-text">Флорсток подтвердил условия заказа.</small>}
     </div>
@@ -97,7 +108,7 @@ function setPageHash(hash) {
 
 export default function App() {
   const [sample, setSample] = useState(() => readState(demo()));
-  const [role, setRole] = useState(() => window.location.hash === '#logist' ? 'logist' : 'director');
+  const [profile, setProfile] = useState(initialProfile);
   const [shop, setShop] = useState('p-101');
   const [page, setPage] = useState(() => HASH_PAGES[window.location.hash] || 'Обзор');
   const [draftPanel, setDraftPanel] = useState(null);
@@ -127,31 +138,41 @@ export default function App() {
     else { if (element.open) element.close(); document.body.classList.remove('sheet-open'); }
     return () => document.body.classList.remove('sheet-open');
   }, [modal]);
-  const logist = role === 'logist';
-  const user = role === 'admin' || logist ? { id: logist ? 'logist' : 'fs', name: ROLES[role], role, shop: '' } : sample.people.find(person => person.role === role && person.shop === 'p-101');
+  const logist = profile.role === 'logist', admin = profile.role === 'admin';
+  const user = admin || logist ? { id: logist ? 'logist' : 'fs', name: ROLES[profile.role], role: profile.role, shop: '' }
+    : sample.people.find(person => person.id === profile.id && person.shop === profile.shop && !person.pending)
+      || sample.people.find(person => person.role === 'director' && person.shop === 'p-101');
+  const role = user.role, seller = role === 'seller', partner = seller || role === 'director';
+  const [minePreference, setMinePreference] = useOrderScope(user);
+  const onlyMine = partner && minePreference;
   const catalogue = useCatalogue();
   const state = visible(sample, user);
   state.stock = state.stock.map(row => ({...row, ...catalogue.rows.get(row.sku)}));
-  const admin = role === 'admin', seller = role === 'seller';
   const shopId = admin ? state.shops.find(item => item.id === shop)?.id || state.shops[0]?.id || '' : user.shop;
   const { draft, save, remove } = useOrderDraft(user.id, shopId);
   const draftCount = new Set(draft.map(line => line.displaySku || line.sku)).size;
   const company = state.shops.find(item => item.id === shopId)?.name || 'Магазин';
-  const orders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const companyOrders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const myOrders = companyOrders.filter(order => order.seller === user.id);
+  const listOrders = onlyMine ? myOrders : companyOrders;
+  const orders = seller ? myOrders : companyOrders;
   const people = state.people.filter(person => person.shop === shopId);
   const { sales, sold } = totals(orders, month);
   const points = totals(orders.filter(order => order.seller), month).points;
   const target = state.plans[`${shopId}/${month}`] || 0;
   const percentage = target ? Math.round(sales / target * 100) : 0;
-  const pendingOrders = orders.filter(isOpenOrder);
-  const personName = id => state.people.find(person => person.id === id)?.name || 'Без привязки';
-  const filteredOrders = orders.filter(order => matchesOrderFilter(order, filter, orderDay) && `${order.id} ${order.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const pendingOrders = listOrders.filter(isOpenOrder);
+  const personName = id => sample.people.find(person => person.id === id && person.shop === shopId)?.name || 'Без привязки';
+  const list = orderFilterView(listOrders, query, filter, orderDay);
   const morePages = logist ? ['Запросы'] : ['Запросы', 'Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
   const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
   const preferredTab = defaultOrdersTab(inquiries);
   const [orderTab, setOrderTab] = useState(() => window.location.hash === '#requests' ? 'requests' : preferredTab);
   const ordersPage = page === 'Заказы';
+  useEffect(() => {
+    if (ordersPage && filter !== list.active) setFilter(list.active);
+  }, [ordersPage, filter, list.active]);
   const fullHeading = page !== 'Остатки' && !ordersPage && page !== 'Запросы';
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
@@ -201,9 +222,15 @@ export default function App() {
     const { mode, id, item, row } = inquiryPanel;
     const target = item || row;
     const action = { ...values, type: mode, id: id || row.id, sku: target.sku, source: target.source, shop: shopId, revision: row?.revision };
-    const saved = await mutate(fresh => updateInquiry(fresh, user, action, catalogue.rows.get(target.sku)));
+    const { saved, linkedOrder } = await mutate(fresh => {
+      const saved = updateInquiry(fresh, user, action, catalogue.rows.get(target.sku));
+      return { saved, linkedOrder: mode === 'convert' && fresh.orders.find(order => order.shop === saved.shop && order.id === saved.orderId) };
+    });
     setInquiryPanel(null);
-    if (mode === 'convert') { go('Заказы', { tab: 'orders' }); setNotice('Оформлен заказ ' + saved.orderId); }
+    if (mode === 'convert') {
+      go('Заказы', { tab: 'orders' }); setNotice('Оформлен заказ ' + saved.orderId);
+      if (onlyMine && linkedOrder && linkedOrder.seller !== user.id) openModal('Заказ', linkedOrder);
+    }
     else if (mode === 'ask') setNotice({ message: 'Запрос № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
     else setNotice('Ответ сохранён');
   }
@@ -238,25 +265,45 @@ export default function App() {
       }); setModal(null); setNotice(modal === 'Приглашение' ? 'Приглашение добавлено в демо. Письмо не отправлено.' : 'Сохранено в демо-кабинете');
     } catch (failure) { setError(failure.message || 'Не удалось сохранить изменения.'); } finally { setBusy(false); }
   }
-  function changeRole(nextRole) { setDraftPanel(null); setInquiryPanel(null); setRole(nextRole); setShop('p-101'); setModal(null); go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole }); }
-  function resetDemo() { try { persist(demo()); setRole('director'); setShop('p-101'); setMonth(period()); setModal(null); go('Обзор'); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
-  function orderCards(rows) {
-    if (!rows.length) return <Empty title={query || filter ? 'Заказы не найдены' : 'Заказов пока нет'} text={query || filter ? 'Попробуйте другое название или статус.' : 'Здесь появятся заказы выбранного магазина.'} />;
+  function changeProfile(account) {
+    const nextRole = account.role;
+    if (nextRole === 'seller' || nextRole === 'director') {
+      try { sessionStorage.setItem(PROFILE_KEY, JSON.stringify({id: account.id, shop: account.shop})); } catch { /* Keep this profile in memory. */ }
+    }
+    setDraftPanel(null); setInquiryPanel(null); setProfile({role: nextRole, id: account.id, shop: account.shop});
+    setShop(account.shop || shopId || 'p-101'); setSelected(null); setModal(null); setNotice('');
+    go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
+  }
+  function resetDemo() { try { const fresh = demo(); persist(fresh); changeProfile(fresh.people.find(person => person.id === 'boss')); setMonth(period()); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
+  function orderCards(rows, inList = false) {
+    if (!rows.length) {
+      if (inList && (query || list.active)) return <Empty title="Заказы не найдены" text="Попробуйте другое название или статус." />;
+      if (inList && onlyMine) return <Empty title="У вас пока нет заказов" text="Снимите галочку «Только мои», чтобы увидеть заказы компании." />;
+      return <Empty title="Заказов пока нет" />;
+    }
     return <div className="order-list">{rows.map(order => {
       const labels = attentionLabels(order, orderDay);
-      return <button className="order-card" key={`${order.shop}/${order.id}`} onClick={() => openModal('Заказ', order)} aria-label={[`Заказ ${order.id}`, order.name, order.status, ...labels].join(', ')}>
+      const owner = inList && !onlyMine ? personName(order.seller) : '';
+      return <button className="order-card" key={`${order.shop}/${order.id}`} onClick={() => openModal('Заказ', order)} aria-label={[`Заказ ${order.id}`, order.name, order.status, ...labels, owner].filter(Boolean).join(', ')}>
         <span className="order-card-top"><strong>{order.id}</strong><span className="secondary-text">{dateLabel(order.date)}</span></span><span className="order-name">{order.name}</span>
-        <span className="order-card-bottom"><span className="status">{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
+        {owner && <span className="order-owner">{owner}</span>}
+        <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
         <AlertBadges labels={labels} />
       </button>;
     })}</div>;
   }
   const monthControl = <label className="month-control"><CalendarDays size={18} aria-hidden="true" /><span>{monthLabel(month)}</span><ChevronDown size={16} aria-hidden="true" /><input type="month" aria-label="Отчётный месяц" value={month} onChange={event => event.target.value && setMonth(event.target.value)} onClick={event => { try { event.currentTarget.showPicker(); } catch {} }} /></label>;
   const productOptions = state.stock.filter((item, index, all) => item.price != null && all.findIndex(candidate => candidate.sku === item.sku && candidate.price != null) === index);
+  const profiles = modal === 'Профиль' ? [
+    {id:'fs', role:'admin', name:'Флорсток', detail:'Все магазины и управление'},
+    {id:'logist', role:'logist', name:'Логист', detail:'Входящие запросы и ответы партнёрам'},
+    ...sample.people.filter(person => person.shop === (shopId || shop || 'p-101') && !person.pending),
+  ] : [];
+  const liveOrder = selected && companyOrders.find(order => order.id === selected.id && order.shop === selected.shop);
   return <div className="app-frame">
     <header className="app-header">
       <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label="Флорсток — главная">Флорсток</button>
-      {page === 'Остатки' && <button className="stock-info" aria-label="Условные обозначения" aria-haspopup="dialog"
+      {(page === 'Остатки' || (ordersPage && orderTab === 'orders')) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
       {logist ? <button className="inline-link" onClick={() => openModal('Профиль')}>Логист</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
         <Truck size={26} strokeWidth={1.6} aria-hidden="true" />
@@ -274,7 +321,7 @@ export default function App() {
         <div className="metric-grid"><button className="metric-card" onClick={() => go('Заказы', { tab: 'orders' })}><span className="metric-label"><Package size={19} />В работе</span><strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong><span className="metric-foot">От отправки до выдачи</span></button><button className="metric-card" onClick={() => go('Баллы')}><span className="metric-label"><Coins size={19} />{seller ? 'Мои баллы' : 'Баллы команды'}</span><strong>{money(points)}<small>балл.</small></strong><span className="metric-foot">За отгрузки в месяце</span></button></div>
         {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => go('Планы продаж')}>Открыть</button></div></section>}
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={month} sold={sold} target={target} /></section>
-        <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все заказы</button></SectionTitle>{orderCards(orders.slice(0, 3))}</section>
+        <section className="recent-section"><SectionTitle title="Последние заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все заказы</button></SectionTitle>{orderCards(listOrders.slice(0, 3))}</section>
       </>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
@@ -283,15 +330,14 @@ export default function App() {
         aria-labelledby={ordersPage ? 'tab-requests' : undefined} hidden={ordersPage && orderTab !== 'requests'}>
         <InquiryList key={role + shopId} rows={inquiries} staff={admin || logist} people={state.people} shops={state.shops}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
-        onOrder={row => { const order = orders.find(entry => entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />
+        onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />
       </div>}
       {ordersPage && <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" hidden={orderTab !== 'orders'}>
         {admin && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" /><input aria-label="Поиск заказа" value={query} onChange={event => setQuery(event.target.value)} placeholder="Номер или покрытие" />{query && <button aria-label="Очистить поиск" onClick={() => setQuery('')}><X size={18} /></button>}</label>
-          <button className={'order-status-filter' + (orderAlerts.includes(filter) ? ' alert-selected' : '')} type="button" aria-haspopup="dialog" aria-expanded={modal === 'Статус заказа'} aria-label={'Статус заказа, ' + (filter || 'Все статусы')} onClick={() => openModal('Статус заказа')}>
-            {filter || 'Все статусы'}<ChevronDown size={18} aria-hidden="true" />
-          </button></div>
-        <div className="list-intro"><p>{seller ? 'Мои заказы' : 'Заказы магазина'} · {filteredOrders.length}</p></div>{orderCards(filteredOrders)}
+          <OrderFilters view={list} onSelect={setFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined} />
+        </div>
+        {orderCards(list.rows, true)}
         <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />
       </div>}
       {page === 'Планы продаж' && <>
@@ -330,13 +376,12 @@ export default function App() {
     <nav className={logist ? "bottom-nav logistics-nav" : "bottom-nav"} aria-label="Основная навигация">{navigation.map(name => { const Icon = PAGES[name][1]; const active = page === name || name === 'Ещё' && !navigation.includes(page); return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />{name === 'Запросы' && inquiries.some(isPendingInquiry) && <span className="nav-count" aria-label="Ждут ответа">{inquiries.filter(isPendingInquiry).length}</span>}{name === 'Заказы' && pendingOrders.length > 0 && <span className="nav-count" aria-label={`${pendingOrders.length} в работе`}>{pendingOrders.length}</span>}</span><span>{name}</span></button>; })}</nav>
     <dialog ref={dialog} className="bottom-sheet" aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
       {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modal === 'Заказ' ? selected.id : modal}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
-        {modal === 'Статус заказа' ? <div className="order-filter-options">
-          {['', ...orderStages, ...orderAlerts].map(value => <button type="button" key={value} aria-pressed={value === filter}
-            className={orderAlerts.includes(value) ? 'alert-option' : undefined}
-            onClick={() => { setFilter(value); closeModal(); }}>
-            {value || 'Все статусы'}{value === filter && <Check size={19} aria-hidden="true" />}
-          </button>)}
-        </div> : modal === 'Условные обозначения' ? <StockLegend /> : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Посмотрите кабинет в нужной роли.</p><div className="role-options">{Object.entries(ROLES).map(([value, label]) => <button key={value} className={role === value ? 'role-option chosen' : 'role-option'} onClick={() => changeRole(value)}><span><strong>{label}</strong><small>{value === 'logist' ? 'Входящие запросы и ответы партнёрам' : value === 'admin' ? 'Все магазины и управление' : value === 'director' ? 'Команда и план магазина' : 'Личные продажи и баллы'}</small></span>{role === value && <Check size={21} />}</button>)}</div><p className="form-note">Роли в демо доступны для просмотра. Это не вход в рабочий аккаунт.</p><button className="secondary-button" onClick={() => openModal('Рабочий доступ')}><LogIn size={19} />Рабочий доступ</button></div>
+        {modal === 'Условные обозначения' ? (ordersPage ? <OrderLegend /> : <StockLegend />) : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Выберите профиль для просмотра кабинета.</p><div className="role-options">{profiles.map(account => {
+            const active = user.id === account.id && user.role === account.role;
+            return <button type="button" key={JSON.stringify([account.shop, account.id])} className={active ? 'role-option chosen' : 'role-option'} onClick={() => changeProfile(account)}>
+              <span><strong>{account.name}</strong><small>{account.detail || [ROLES[account.role], sample.shops.find(item => item.id === account.shop)?.name].filter(Boolean).join(' · ')}</small></span>{active && <Check size={21} aria-hidden="true" />}
+            </button>;
+          })}</div><p className="form-note">Демонстрационные профили.</p><button className="secondary-button" onClick={() => openModal('Рабочий доступ')}><LogIn size={19} />Рабочий доступ</button></div>
           : modal === 'Рабочий доступ' ? <div className="sheet-content"><span className="access-icon"><Building2 size={30} /></span><h3>Пока знакомимся с кабинетом</h3><p className="sheet-description">Здесь можно проверить мобильные экраны, роли и действия на примерах. Остатки и заказы не связаны с реальной 1С.</p><p className="sheet-description">Рабочие аккаунты партнёров и обмен с 1С нужно подключить отдельно. Данные, которые вы меняете сейчас, сохраняются только в этом браузере.</p><button className="primary-button" onClick={closeModal}>Продолжить просмотр</button></div>
             : modal === 'Сбросить демонстрацию' ? <div className="sheet-content"><p className="sheet-description">Восстановить исходные примеры? Ваши изменения заказов, запросов, планов, остатков и команды в этом браузере будут удалены.</p>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" onClick={resetDemo}>Восстановить примеры</button><button className="secondary-button" onClick={closeModal}>Отмена</button></div>
               : <form className="sheet-content" onSubmit={submit}>
@@ -346,9 +391,11 @@ export default function App() {
                 {modal === 'Новый магазин' && <><Field label="Название магазина"><input name="name" maxLength={160} required /></Field><Field label="Код партнёра из 1С" hint="Латинские буквы, цифры, дефис или подчёркивание"><input name="id" autoCapitalize="none" autoComplete="off" pattern="[A-Za-z0-9_-]+" maxLength={160} required /></Field></>}
                 {modal === 'Публикация' && <><Field label="Раздел"><Select name="kind">{categories.map(kind => <option key={kind}>{kind}</option>)}</Select></Field><Field label="Заголовок"><input name="title" maxLength={160} required /></Field><Field label="Текст"><textarea name="body" rows={4} maxLength={10000} required /></Field><Field label="Ссылка на документ или урок" hint="Для сертификата ссылка обязательна"><input type="url" name="url" inputMode="url" placeholder="https://" /></Field></>}
                 {modal === 'Импорт остатков' && <><Field label="Название поставщика"><input name="source" maxLength={140} placeholder="Например, Север" required /></Field><Field label="CSV-файл в UTF-8"><input className="file-input" type="file" name="file" accept=".csv,text/csv" required /></Field><p className="sheet-description">Колонки: <code>sku;name;qty;type;price</code>. Первые три обязательны. Количество — в м². Импорт заменит остатки этого поставщика в демо.</p><a className="download-link" download="supplier-example.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent('\uFEFFsku;name;qty;type;price\nEV-101;Дуб Вирдия светлый;48,5;Ламинат;67')}`}><FileText size={18} />Скачать пример CSV</a></>}
-                {modal === 'Новый заказ' && <><Field label="Номер заказа"><input name="id" maxLength={160} defaultValue={`ФС-${Date.now().toString().slice(-7)}`} required /></Field><Field label="Покрытие"><Select name="sku" required>{productOptions.map(product => <option key={product.sku} value={product.sku}>{product.name} · {money(product.price)} BYN/м²</option>)}</Select></Field><Field label="Количество, м²"><input type="number" name="qty" inputMode="decimal" min="0.001" max="1000000000" step="0.001" required /></Field><Field label="Продавец"><Select name="seller"><option value="">Без привязки</option>{people.filter(person => person.role === 'seller').map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</Select></Field></>}
+                {modal === 'Новый заказ' && <><Field label="Номер заказа"><input name="id" maxLength={160} defaultValue={`ФС-${Date.now().toString().slice(-7)}`} required /></Field><Field label="Покрытие"><Select name="sku" required>{productOptions.map(product => <option key={product.sku} value={product.sku}>{product.name} · {money(product.price)} BYN/м²</option>)}</Select></Field><Field label="Количество, м²"><input type="number" name="qty" inputMode="decimal" min="0.001" max="1000000000" step="0.001" required /></Field><Field label="Продавец"><Select name="seller"><option value="">Без привязки</option>{people.filter(person => !person.pending).map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</Select></Field></>}
                 {error && <p className="form-error" role="alert">{error}</p>}{(modal !== 'Заказ' || (admin && orderStages.includes(selected.status))) && <><p className="form-note">{LOCAL_NOTE}</p><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить в демо'}</button></>}
               </form>}
+        {modal === 'Заказ' && liveOrder && <OrderNotes key={JSON.stringify([liveOrder.shop, liveOrder.id])} order={liveOrder}
+          onAdd={(order, note) => mutate(fresh => apply(fresh, user, { type: 'order-note', shop: order.shop, orderId: order.id, ...note }))} />}
       </>}
     </dialog>
     {notice && <div className="toast" role="status"><Check size={18} /><span>{notice.message || notice}</span>
