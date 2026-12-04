@@ -16,6 +16,8 @@ test('terms belong to the selected shop and samples require explicit demo select
   assert.deepEqual(first.stockLimit, { total: 15000, available: 10000 });
   assert.deepEqual(first.factoryLimit, { total: 5000, available: 3000 });
   assert.deepEqual(second.factoryLimit, { total: 0, available: 0 });
+  assert.deepEqual(first.paymentDeferral, { total: 7000, debt: 1000, available: 6000, days: 7 });
+  assert.equal(second.paymentDeferral, null);
   assert.equal(first.promotion.paymentDays, 2);
 });
 
@@ -45,6 +47,19 @@ test('balances use source figures, preserve missing balances and support a reduc
   assert.deepEqual(from({ total: 400, used: 600 }), { total: 400, available: 0 });
   assert.deepEqual(from({ total: 400, used: 200, available: 180 }), { total: 400, available: 180 });
   assert.deepEqual(from({ total: 400, available: 1000 }), { total: 400, available: null });
+});
+
+test('payment deferral uses account debt and keeps the shipment term independent of prepayment', () => {
+  const from = paymentDeferral => getPartnerConditions('s', {
+    shopId: 's', prepaymentMode: 'fixed', prepaymentPercent: 100, paymentDeferral,
+  }).paymentDeferral;
+  assert.equal(from(), null);
+  assert.equal(from({ total: -10, debt: '25', days: 2.5 }), null);
+  assert.deepEqual(from({ total: 500, days: 7 }), { total: 500, debt: null, available: null, days: 7 });
+  assert.deepEqual(from({ debt: 50 }), { total: null, debt: 50, available: null, days: null });
+  assert.deepEqual(from({ total: 100, debt: 120 }), { total: 100, debt: 120, available: 0, days: null });
+  assert.deepEqual(from({ total: 0, debt: 0, days: 0 }), { total: 0, debt: 0, available: 0, days: 0 });
+  assert.equal(from({ total: 12.3, debt: 5.1 }).available, 7.2);
 });
 
 test('invalid terms stay unknown instead of appearing as zero or an unlimited allowance', () => {

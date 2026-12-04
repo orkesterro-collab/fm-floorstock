@@ -5,6 +5,7 @@ const demoRecords = [
     shopId: 'p-101',
     reserveDays: 3,
     prepaymentMode: 'product',
+    paymentDeferral: { total: 7000, debt: 1000, days: 7 },
     stockLimit: { total: 15000, used: 5000 },
     factoryLimit: { total: 5000, used: 2000 },
     storageDays: 7,
@@ -12,7 +13,7 @@ const demoRecords = [
     storageArea: 50,
     storageFrom: 'Срок начинается с более поздней даты — согласованного получения или уведомления о готовности.',
     storageBilling: 'Плата рассчитывается по оставшемуся метражу и фактическим дням хранения сверх срока.',
-    finalPayment: 'Остаток суммы вносится до отгрузки.',
+    finalPayment: 'Остаток суммы оплачивается до отгрузки, кроме суммы, согласованной к оплате с отсрочкой.',
     cancellation: 'Заводской заказ можно отменить до передачи производителю.',
     extension: 'Резерв действует с подтверждения в 1С. По истечении срока полностью неоплаченный складской товар возвращается в свободный остаток. Продление подтверждает Флорсток.',
     promotion: {
@@ -46,15 +47,25 @@ const days = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const percent = value => amount(value) !== null && value <= 100 ? value : null;
 const description = value => typeof value === 'string' && value.trim() ? value.trim() : null;
 
+function remaining(total, used) {
+  return total === null || used === null ? null : Math.max(0, Math.round((total - used) * 100) / 100);
+}
+
 function limit(balance) {
   const total = amount(balance?.total);
   const used = amount(balance?.used);
   let available = amount(balance?.available);
-  if (available === null && total !== null && used !== null) {
-    available = Math.max(0, Math.round((total - used) * 100) / 100);
-  }
+  if (available === null) available = remaining(total, used);
   if (total !== null && available > total) available = null;
   return { total, available };
+}
+
+function paymentDeferral(record) {
+  const total = amount(record?.total);
+  const debt = amount(record?.debt);
+  const termDays = days(record?.days);
+  if (total === null && debt === null && termDays === null) return null;
+  return { total, debt, available: remaining(total, debt), days: termDays };
 }
 
 function standardTerms(record) {
@@ -100,6 +111,7 @@ export function getPartnerConditions(shopId, record) {
     shopId,
     isDemo: false,
     ...standardTerms(record),
+    paymentDeferral: paymentDeferral(record.paymentDeferral),
     promotion: promotionTerms(record.promotion),
   };
 }

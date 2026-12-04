@@ -1,9 +1,9 @@
 .partner-summary {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: max-content 1fr;
   min-width: 0;
-  min-height: 66.667vh;
-  min-height: 66.667svh;
+  min-height: 50vh;
+  min-height: 50dvh;
   margin-bottom: 14px;
   padding: 0 14px;
   overflow-wrap: anywhere;
@@ -13,8 +13,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px 8px;
-  padding: 14px 0 12px;
+  gap: 2px 6px;
+  padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
 .partner-summary-heading h2 { font-size: 1.0625rem; line-height: 1.25; }
@@ -23,14 +23,15 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  line-height: 1.25;
+  line-height: 1.15;
 }
-.partner-summary tr { position: relative; }
+.partner-summary tr { position: relative; height: 1.5rem; }
 .partner-summary tr + tr { border-top: 1px solid var(--line); }
-.partner-summary th, .partner-summary td { vertical-align: middle; padding: 6px 0; }
+.partner-summary th, .partner-summary td { vertical-align: middle; padding: 2px 0; }
 .partner-summary th { width: 49%; text-align: left; font-weight: 500; }
 .partner-term-button {
-  padding: 0 8px 0 0;
+  display: block;
+  padding: 0 4px 0 0;
   text-align: inherit;
   font-size: .9375rem;
   font-weight: inherit;
@@ -46,13 +47,20 @@
 .partner-term-button:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -2px; }
 @media (hover: hover) { .partner-summary tr:hover { background: #f5f5f5; } }
 .partner-summary td { text-align: right; font-size: .9375rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.partner-summary td small { display: block; margin-top: 2px; font-weight: 450; font-size: .8125rem; color: var(--muted); }
+.partner-summary td small { display: block; font-weight: 450; font-size: .8125rem; color: var(--muted); }
 .partner-summary td.partner-summary-info { padding-left: 6px; width: 22px; color: #797979; }
 .partner-summary-info svg { display: block; margin-left: auto; }
-.partner-summary tr { height: 44px; }
 @media (max-width: 359px) {
-  .partner-summary { padding: 0 10px; }
-  .partner-summary th { width: 46%; }
+  .partner-summary { padding: 0 8px; }
+  .partner-summary-heading { padding: 5px 0; }
+  .partner-summary-heading h2 { font-size: 1rem; }
+  .partner-summary th { width: 48%; }
+  .partner-term-button, .partner-summary td { font-size: .875rem; }
+  .partner-summary td small { font-size: .75rem; }
+  .partner-summary td.partner-summary-info { width: 18px; padding-left: 2px; }
+}
+@media (max-height: 680px) {
+  .partner-summary th, .partner-summary td { padding-block: 0; }
 }
 
 .partner-term-unknown, .partner-term small { color: var(--muted); }

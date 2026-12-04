@@ -74,6 +74,8 @@ function conditionRows(conditions) {
   const promoAdvance = prepayment(promo);
   const promoDays = days(promo?.paymentDays);
   const rateBasis = area(terms.storageArea);
+  const deferral = terms.paymentDeferral;
+  const deferralPeriod = days(deferral?.days);
   return [
     {
       id: 'reserve', title: 'Резерв без оплаты', value: days(terms.reserveDays),
@@ -90,6 +92,20 @@ function conditionRows(conditions) {
         {terms.prepaymentMode === 'product' && <p>Процент предоплаты указан в карточке каждого товара.</p>}
         {terms.prepaymentMode === 'fixed' && terms.prepaymentPercent != null && <p>Для позиций на обычных условиях действует единый процент предоплаты.</p>}
         {terms.finalPayment && <p>{terms.finalPayment}</p>}
+      </>,
+    },
+    {
+      id: 'payment-deferral', title: 'Отсрочка оплаты',
+      value: byn(deferral?.total), note: deferralPeriod && `на ${deferralPeriod}`,
+      detail: <>
+        <dl>
+          <Term label="Общий лимит">{byn(deferral?.total)}</Term>
+          <Term label="Долг по отгрузкам">{byn(deferral?.debt)}</Term>
+          <Term label="Доступно для отгрузки">{byn(deferral?.available)}</Term>
+          <Term label="Срок с даты отгрузки">{deferralPeriod}</Term>
+        </dl>
+        <p>Предоплату вносят по условиям товара или заказа. С отсрочкой можно получить товар сейчас и оплатить оставшуюся сумму после отгрузки.</p>
+        <p>Лимит общий для всех заказов партнёра. У каждой отгрузки свой срок оплаты. Когда 1С учитывает платёж, долг уменьшается и часть лимита освобождается.</p>
       </>,
     },
     {
