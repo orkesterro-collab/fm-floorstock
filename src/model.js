@@ -2,12 +2,14 @@ import { canSeeInquiry, minskDay } from './inquiries.js';
 import { normalizeOrderStage, orderStages, sentStatus, validDate } from './order-status.js';
 import { orderReference, quoteDraft } from './order-items.js';
 import { initialOrderComment } from './order-comments.js';
+import { getDemoPartnerConditions } from './partner-conditions.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
 export const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','');
 export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 export function updateDemoCatalogue(state) {
+ for (const shop of state.shops) shop.conditions = getDemoPartnerConditions(shop.id);
  for (const order of state.orders) order.status = normalizeOrderStage(order.status);
  const legacy = state.stock.find(item => item.source === '1С УТ · Минск' && item.sku === 'EV-101' && item.name === 'Дуб Вирдия светлый');
  if (legacy) Object.assign(legacy, {sku:'3456', name:'Spc Floor Granit Дуб мироока', type:'SPC'});

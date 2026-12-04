@@ -18,6 +18,21 @@ function fixture() {
 }
 const order = (changes = {}) => ({ id: 'ФС-1', shop: 'a', seller: 'seller-a', sku: 'Д-1', name: 'Дуб', qty: 2.5, amount: 199.99, status: 'Отгружен', date: '2026-11-01', saleDate: '2026-11-02', revision: 1, ...changes });
 
+test('older demo sessions receive only their own shop terms and logistics sees no commercial terms', () => {
+ const state = demo();
+ for (const shop of state.shops) delete shop.conditions;
+ state.shops.push({ id:'new-shop', name:'Новый партнёр' });
+ updateDemoCatalogue(state);
+ for (const person of state.people) {
+  const shops = visible(state, person).shops;
+  assert.equal(shops.length, 1);
+  assert.equal(shops[0].conditions.shopId, person.shop);
+  assert.equal(shops[0].conditions.isDemo, true);
+ }
+ assert.equal(state.shops.find(shop => shop.id === 'new-shop').conditions, null);
+ assert.ok(visible(state, {role:'logist'}).shops.every(shop => !('conditions' in shop)));
+});
+
 test('checkout keeps a whole cart together with prices, the partner reference and one signed placement comment', () => {
  const state = fixture();
  state.people.find(person => person.id === seller.id).name = 'Иван Петров';

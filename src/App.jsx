@@ -9,6 +9,7 @@ import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPr
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderReferenceField } from './OrderContents';
+import PartnerConditions from './PartnerConditions';
 import { orderPrice, quoteDraft } from './order-items';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
@@ -161,7 +162,8 @@ export default function App() {
   const cart = useOrderDraft(user.id, shopId);
   const { draft } = cart;
   const draftCount = new Set(draft.map(line => line.displaySku || line.sku)).size;
-  const company = state.shops.find(item => item.id === shopId)?.name || 'Магазин';
+  const activeShop = state.shops.find(item => item.id === shopId);
+  const company = activeShop?.name || 'Магазин';
   const headerPartner = logist ? 'Все партнёры' : company;
   const companyOrders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const myOrders = companyOrders.filter(order => order.seller === user.id);
@@ -360,6 +362,7 @@ export default function App() {
       {ordersPage && <OrdersTabs active={orderTab} onSelect={selectOrderTab} activeRef={titleRef} />}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === 'Обзор' && <>
+        <PartnerConditions key={shopId} conditions={activeShop?.conditions} />
         <button className="metric-card overview-orders" onClick={() => go('Заказы', { tab: 'orders' })}>
           <span className="metric-label"><Package size={19} />В работе</span>
           <strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong>
