@@ -1,4 +1,4 @@
-import { FileText } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { money } from './model';
 import { metres } from './stock-view';
 import './partner-conditions.css';
@@ -7,60 +7,47 @@ const dayFormat = new Intl.NumberFormat('ru-RU', { style: 'unit', unit: 'day', u
 const days = value => value == null ? null : dayFormat.format(value);
 const byn = value => value == null ? null : `${money(value)} BYN`;
 const percent = value => value == null ? null : `${money(value)}%`;
-const prepayment = terms => terms.prepaymentMode === 'product' ? 'По каждой позиции' : percent(terms.prepaymentPercent);
-const emptyMessage = 'Для этого партнёра условия пока не указаны.';
+const area = value => value == null ? null : `${metres(value)} м²`;
+const prepayment = terms => terms?.prepaymentMode === 'product' ? 'По товару' : percent(terms?.prepaymentPercent);
+const unknown = 'Нет данных';
+const sharedLimit = 'Лимит общий для всех продавцов партнёра.';
 
-function FreeLimit({ limit }) {
-  if (limit?.available == null) return 'Нет данных';
-  if (limit.total == null) return byn(limit.available);
-  return <>{money(limit.available)} <span className="partner-summary-total">из {byn(limit.total)}</span></>;
-}
-
-export default function PartnerConditions({ conditions }) {
-  return <section className="partner-summary" aria-label="Условия партнёра">
-    <div className="card partner-summary-sheet">
-      <header className="partner-summary-heading">
-        <h2>Условия партнёра</h2>
-        {conditions?.isDemo && <span>Пример условий</span>}
-      </header>
-      {conditions ? <table aria-label="Краткие условия партнёра"><tbody>
-        <tr><th scope="row">Резерв</th><td>{conditions.reserveDays == null ? 'Нет данных' : `${days(conditions.reserveDays)} без оплаты`}</td></tr>
-        <tr><th scope="row">Предоплата</th><td>{conditions.prepaymentMode === 'product' ? 'По товару' : percent(conditions.prepaymentPercent) ?? 'Нет данных'}</td></tr>
-        <tr><th scope="row">Лимит брони</th><td><FreeLimit limit={conditions.stockLimit} /></td></tr>
-      </tbody></table> : <p className="partner-terms-empty">{emptyMessage}</p>}
-    </div>
-    {conditions && <a className="partner-summary-link" href="#conditions"><FileText size={15} aria-hidden="true" />Подробные условия</a>}
-  </section>;
+function balanceSummary(limit) {
+  const available = byn(limit?.available);
+  const total = byn(limit?.total);
+  if (available === null) return { value: total, note: total && 'общий лимит' };
+  return { value: available, note: total && `из ${total}` };
 }
 
 function Term({ label, children, note }) {
   return <div className="partner-term">
     <dt>{label}</dt>
-    <dd>{children ?? <span className="partner-term-unknown">Нет данных</span>}{note && <small>{note}</small>}</dd>
+    <dd>{children ?? <span className="partner-term-unknown">{unknown}</span>}{note && <small>{note}</small>}</dd>
   </div>;
 }
 
-function AvailableLimit({ label, limit, totalLabel, zeroNote }) {
-  const total = byn(limit?.total);
-  const available = byn(limit?.available);
-  if (totalLabel && available === null) return total && <Term label={totalLabel}>{total}</Term>;
-  const note = limit?.total === 0 && limit?.available === 0 && zeroNote
-    ? zeroNote : total && `${available ? 'из' : 'Общий лимит'} ${total}`;
-  return <Term label={label} note={note}>{available}</Term>;
+function AvailableLimit({ limit, factory = false }) {
+  return <>
+    <Term label="Общий лимит">{byn(limit?.total)}</Term>
+    <Term label="Доступно без предоплаты">{byn(limit?.available)}</Term>
+    {factory && limit?.total === 0 && <Term label="Порядок заказа">Только по предоплате</Term>}
+  </>;
 }
 
 function WeeklyRate({ terms, partial = false }) {
   const rate = byn(terms.storageWeekRate);
-  const area = terms.storageArea == null ? null : `${metres(terms.storageArea)} м²`;
-  if (partial && rate === null) return area && <Term label="Метраж для тарифа">{area}</Term>;
-  const note = !area && rate && !partial ? 'База расчёта не указана' : null;
-  return <Term label="Тариф за неделю" note={note}>{rate && area ? `${rate} за ${area}` : rate}</Term>;
+  const basis = area(terms.storageArea);
+  if (rate === null && partial) return basis && <Term label="Метраж для тарифа">{basis}</Term>;
+  const note = basis && !rate ? `Метраж для тарифа — ${basis}` : !basis && rate ? 'Метраж для тарифа не указан' : null;
+  return <Term label="Тариф за неделю" note={note}>{rate && basis ? `${rate} за ${basis}` : rate}</Term>;
+}
+
+function hasPromotion(terms) {
+  return terms && Object.values(terms).some(value => value != null);
 }
 
 function PromotionTerms({ terms }) {
-  if (!terms || !Object.values(terms).some(value => value != null)) {
-    return <p>Условия акций пока не указаны.</p>;
-  }
+  if (!hasPromotion(terms)) return <p>Условия акций для партнёра пока не указаны.</p>;
   const advance = prepayment(terms);
   return <>
     {terms.scope && <p>{terms.scope}</p>}
@@ -68,8 +55,8 @@ function PromotionTerms({ terms }) {
       {advance != null && <Term label="Предоплата">{advance}</Term>}
       {terms.paymentDays != null && <Term label="Срок оплаты">{days(terms.paymentDays)}</Term>}
       {terms.reserveDays != null && <Term label="Резерв без оплаты">{days(terms.reserveDays)}</Term>}
-      {terms.stockLimit && <AvailableLimit label="Доступно для резерва" totalLabel="Лимит резерва" limit={terms.stockLimit} />}
-      {terms.factoryLimit && <AvailableLimit label="Доступно для заказа с завода" totalLabel="Лимит заказов с завода" limit={terms.factoryLimit} zeroNote="Только по предоплате" />}
+      {terms.stockLimit && <Term label="Лимит резерва" note={byn(terms.stockLimit.available) && `Доступно: ${byn(terms.stockLimit.available)}`}>{byn(terms.stockLimit.total)}</Term>}
+      {terms.factoryLimit && <Term label="Лимит заказов с завода" note={byn(terms.factoryLimit.available) && `Доступно: ${byn(terms.factoryLimit.available)}`}>{byn(terms.factoryLimit.total)}</Term>}
       {terms.storageDays != null && <Term label="Бесплатное хранение">{days(terms.storageDays)}</Term>}
       <WeeklyRate terms={terms} partial />
     </dl>
@@ -81,42 +68,96 @@ function PromotionTerms({ terms }) {
   </>;
 }
 
-export function PartnerConditionsDetails({ conditions }) {
-  if (!conditions) return <p className="partner-terms-empty">{emptyMessage}</p>;
+function conditionRows(conditions) {
+  const terms = conditions ?? {};
+  const promo = terms.promotion;
+  const promoAdvance = prepayment(promo);
+  const promoDays = days(promo?.paymentDays);
+  const rateBasis = area(terms.storageArea);
+  return [
+    {
+      id: 'reserve', title: 'Резерв без оплаты', value: days(terms.reserveDays),
+      detail: <>
+        <dl><Term label="Срок резерва">{days(terms.reserveDays)}</Term></dl>
+        <p>Срок брони складского товара считается в календарных днях.</p>
+        {terms.extension && <p>{terms.extension}</p>}
+      </>,
+    },
+    {
+      id: 'payment', title: 'Предоплата', value: prepayment(terms),
+      detail: <>
+        <dl><Term label="Предоплата">{prepayment(terms)}</Term></dl>
+        {terms.prepaymentMode === 'product' && <p>Процент предоплаты указан в карточке каждого товара.</p>}
+        {terms.prepaymentMode === 'fixed' && terms.prepaymentPercent != null && <p>Для позиций на обычных условиях действует единый процент предоплаты.</p>}
+        {terms.finalPayment && <p>{terms.finalPayment}</p>}
+      </>,
+    },
+    {
+      id: 'stock-limit', title: 'Лимит брони со склада', ...balanceSummary(terms.stockLimit),
+      detail: <>
+        <dl><AvailableLimit limit={terms.stockLimit} /></dl>
+        <p>Доступная сумма показывает, на сколько ещё можно забронировать складской товар без оплаты. {sharedLimit}</p>
+      </>,
+    },
+    {
+      id: 'factory-limit', title: 'Заказ с завода', ...balanceSummary(terms.factoryLimit),
+      detail: <>
+        <dl><AvailableLimit limit={terms.factoryLimit} factory /></dl>
+        <p>Доступная сумма показывает, на сколько ещё можно разместить заказ на заводе без предоплаты. {sharedLimit}</p>
+        {terms.cancellation && <p>{terms.cancellation}</p>}
+      </>,
+    },
+    {
+      id: 'storage', title: 'Бесплатное хранение', value: days(terms.storageDays),
+      detail: <>
+        <dl><Term label="Срок хранения">{days(terms.storageDays)}</Term></dl>
+        <p>Срок бесплатного хранения считается в календарных днях.</p>
+        {terms.storageFrom && <p>{terms.storageFrom}</p>}
+      </>,
+    },
+    {
+      id: 'storage-rate', title: 'Тариф хранения', value: byn(terms.storageWeekRate),
+      note: rateBasis ? `за ${rateBasis} в неделю` : terms.storageWeekRate != null ? 'в неделю' : null,
+      detail: <>
+        <dl><WeeklyRate terms={terms} /></dl>
+        <p>Тариф применяется после окончания срока бесплатного хранения.</p>
+        {terms.storageBilling && <p>{terms.storageBilling}</p>}
+      </>,
+    },
+    {
+      id: 'promotion', title: 'Акционные товары',
+      value: promoAdvance || (promoDays && `Оплата за ${promoDays}`) || (hasPromotion(promo) ? 'Особые условия' : null),
+      note: promoAdvance && (promoDays ? `на оплату ${promoDays}` : 'предоплата'),
+      detail: <PromotionTerms terms={promo} />,
+    },
+  ];
+}
 
+export default function PartnerConditions({ conditions, onOpenCondition }) {
+  return <section className="card partner-summary" aria-labelledby="partner-summary-title">
+    <header className="partner-summary-heading">
+      <h2 id="partner-summary-title">Условия партнёра</h2>
+      {conditions?.isDemo && <span>Пример условий</span>}
+    </header>
+    <table aria-labelledby="partner-summary-title"><tbody>
+      {conditionRows(conditions).map(({ id, title, value, note }) => <tr key={id}>
+        <th scope="row"><button type="button" className="partner-term-button" aria-haspopup="dialog"
+          aria-describedby={`value-${id}`} onClick={() => onOpenCondition({ id, title })}>{title}</button></th>
+        <td id={`value-${id}`}>{value ?? unknown}{note && <small>{note}</small>}</td>
+        <td className="partner-summary-info" aria-hidden="true"><Info size={16} /></td>
+      </tr>)}
+    </tbody></table>
+  </section>;
+}
+
+export function PartnerConditionsDetails({ conditions, termId }) {
+  const rows = conditionRows(conditions);
+  if (termId) {
+    const selected = rows.find(row => row.id === termId);
+    return selected && <div className="partner-terms-document">{selected.detail}</div>;
+  }
   return <article className="partner-terms-document">
-    <p className="partner-terms-meta">{conditions.isDemo && 'Пример условий. '}Сроки указаны в календарных днях. Лимиты общие для всех продавцов партнёра.</p>
-    <section>
-      <h2>Резерв со склада</h2>
-      <dl>
-        <Term label="Срок без оплаты">{days(conditions.reserveDays)}</Term>
-        <AvailableLimit label="Доступно для резерва" limit={conditions.stockLimit} />
-      </dl>
-      {conditions.extension && <p>{conditions.extension}</p>}
-    </section>
-    <section>
-      <h2>Оплата заказа</h2>
-      <dl><Term label="Предоплата">{prepayment(conditions)}</Term></dl>
-      {conditions.prepaymentMode === 'product' && <p>Процент предоплаты указан в карточке каждого товара.</p>}
-      {conditions.finalPayment && <p>{conditions.finalPayment}</p>}
-    </section>
-    <section>
-      <h2>Заказ с завода</h2>
-      <dl><AvailableLimit label="Доступно без предоплаты" limit={conditions.factoryLimit} zeroNote="Только по предоплате" /></dl>
-      {conditions.cancellation && <p>{conditions.cancellation}</p>}
-    </section>
-    <section>
-      <h2>Хранение и выдача</h2>
-      <dl>
-        <Term label="Бесплатное хранение">{days(conditions.storageDays)}</Term>
-        <WeeklyRate terms={conditions} />
-      </dl>
-      {conditions.storageFrom && <p>{conditions.storageFrom}</p>}
-      {conditions.storageBilling && <p>{conditions.storageBilling}</p>}
-    </section>
-    <section>
-      <h2>Акционные товары</h2>
-      <PromotionTerms terms={conditions.promotion} />
-    </section>
+    {conditions?.isDemo && <p className="partner-terms-meta">Пример условий</p>}
+    {rows.map(row => <section key={row.id}><h2>{row.title}</h2>{row.detail}</section>)}
   </article>;
 }

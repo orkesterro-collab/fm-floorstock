@@ -166,6 +166,9 @@ export default function App() {
   const activeShop = state.shops.find(item => item.id === shopId);
   const company = activeShop?.name || 'Магазин';
   const headerPartner = logist ? 'Все партнёры' : company;
+  useEffect(() => {
+    document.title = `${headerPartner} · Кабинет партнёра`;
+  }, [headerPartner]);
   const companyOrders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const myOrders = companyOrders.filter(order => order.seller === user.id);
   const listOrders = onlyMine ? myOrders : companyOrders;
@@ -238,7 +241,7 @@ export default function App() {
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
-  function openModal(name, order) { setError(''); if (order) setSelected(order); setModal(name); }
+  function openModal(name, item) { setError(''); if (item) setSelected(item); setModal(name); }
   function closeModal() { if (!busy) { setModal(null); setError(''); } }
   function persist(next) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { throw new Error('Браузер не смог сохранить изменения. Проверьте доступное место и настройки хранения.'); } setSample(next); }
   function mutate(edit) {
@@ -345,10 +348,12 @@ export default function App() {
     ...sample.people.filter(person => person.shop === (shopId || shop || 'p-101') && !person.pending),
   ] : [];
   const liveOrder = selected && companyOrders.find(order => order.id === selected.id && order.shop === selected.shop);
+  const conditionOpen = modal === 'Условие партнёра';
+  const modalTitle = conditionOpen ? selected.title : modal === 'Заказ' ? selected.id : modal;
   return <div className="app-frame">
     <header className="app-header">
-      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label={`Флорсток — главная, ${headerPartner}`}>
-        <span>Флорсток</span><span className="brand-partner">{headerPartner}</span>
+      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label={`${headerPartner} — главная`}>
+        {headerPartner}
       </button>
       {(page === 'Остатки' || (ordersPage && orderTab === 'orders')) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
@@ -366,7 +371,7 @@ export default function App() {
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
-        <PartnerConditions key={shopId} conditions={activeShop?.conditions} />
+        <PartnerConditions key={shopId} conditions={activeShop?.conditions} onOpenCondition={term => openModal('Условие партнёра', term)} />
         <button className="metric-card overview-orders" onClick={() => go('Заказы', { tab: 'orders' })}>
           <span className="metric-label"><Package size={19} />В работе</span>
           <strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong>
@@ -430,8 +435,9 @@ export default function App() {
       stock={state.stock} {...cart} onSubmit={submitDraft} />
     <nav className={logist ? "bottom-nav logistics-nav" : "bottom-nav"} aria-label="Основная навигация">{navigation.map(name => { const Icon = PAGES[name][1]; const active = activeNav === name; return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />{name === 'Запросы' && inquiries.some(isPendingInquiry) && <span className="nav-count" aria-label="Ждут ответа">{inquiries.filter(isPendingInquiry).length}</span>}{name === 'Заказы' && pendingOrders.length > 0 && <span className="nav-count" aria-label={`${pendingOrders.length} в работе`}>{pendingOrders.length}</span>}</span><span>{name}</span></button>; })}</nav>
     <dialog ref={dialog} className="bottom-sheet" aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
-      {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modal === 'Заказ' ? selected.id : modal}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
-        {modal === 'Условные обозначения' ? (ordersPage ? <OrderLegend /> : <StockLegend />) : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Выберите профиль для просмотра кабинета.</p><div className="role-options">{profiles.map(account => {
+      {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modalTitle}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
+        {conditionOpen ? <div className="sheet-content"><PartnerConditionsDetails conditions={activeShop?.conditions} termId={selected.id} /></div>
+          : modal === 'Условные обозначения' ? (ordersPage ? <OrderLegend /> : <StockLegend />) : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Выберите профиль для просмотра кабинета.</p><div className="role-options">{profiles.map(account => {
             const active = user.id === account.id && user.role === account.role;
             return <button type="button" key={JSON.stringify([account.shop, account.id])} className={active ? 'role-option chosen' : 'role-option'} onClick={() => changeProfile(account)}>
               <span><strong>{account.name}</strong><small>{account.detail || [ROLES[account.role], sample.shops.find(item => item.id === account.shop)?.name].filter(Boolean).join(' · ')}</small></span>{active && <Check size={21} aria-hidden="true" />}

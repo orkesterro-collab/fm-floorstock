@@ -1,63 +1,61 @@
 .partner-summary {
-  margin-bottom: 14px;
+  display: grid;
+  grid-template-rows: auto 1fr;
   min-width: 0;
+  min-height: 66.667vh;
+  min-height: 66.667svh;
+  margin-bottom: 14px;
+  padding: 0 14px;
   overflow-wrap: anywhere;
-}
-.partner-summary-sheet {
-  padding: 8px 12px 6px;
-  border-radius: 12px;
 }
 .partner-summary-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  column-gap: 6px;
-  margin-bottom: 4px;
+  gap: 4px 8px;
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--line);
 }
-.partner-summary-heading h2 { font-size: .95rem; line-height: 1.25; }
+.partner-summary-heading h2 { font-size: 1.0625rem; line-height: 1.25; }
 .partner-summary-heading > span { font-size: .75rem; color: var(--muted); }
 .partner-summary table {
   width: 100%;
   border-collapse: collapse;
-  font-size: .875rem;
-  line-height: 1.2;
+  table-layout: fixed;
+  line-height: 1.25;
 }
-.partner-summary th, .partner-summary td {
-  margin: 0;
-  padding: 3px 0;
-  vertical-align: baseline;
-}
-.partner-summary th {
-  padding-right: 6px;
-  color: #565656;
-  text-align: left;
-  font-weight: 450;
-}
-.partner-summary td { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.partner-summary tr { position: relative; }
 .partner-summary tr + tr { border-top: 1px solid var(--line); }
-.partner-summary-total { font-weight: 450; color: #545454; }
-.partner-summary-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  margin-top: 4px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #f1f1f1;
-  color: var(--forest);
-  font-size: .875rem;
-  font-weight: 600;
-  text-decoration: none;
+.partner-summary th, .partner-summary td { vertical-align: middle; padding: 6px 0; }
+.partner-summary th { width: 49%; text-align: left; font-weight: 500; }
+.partner-term-button {
+  padding: 0 8px 0 0;
+  text-align: inherit;
+  font-size: .9375rem;
+  font-weight: inherit;
+  line-height: inherit;
 }
-.partner-summary-link:hover { background: #e8e8e8; }
-.partner-summary-link:focus-visible { outline: 2px solid #444; outline-offset: 2px; }
-@media (pointer: coarse) { .partner-summary-link { min-height: 44px; } }
+.partner-term-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+}
+.partner-term-button:focus-visible { outline: none; }
+.partner-term-button:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -2px; }
+@media (hover: hover) { .partner-summary tr:hover { background: #f5f5f5; } }
+.partner-summary td { text-align: right; font-size: .9375rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.partner-summary td small { display: block; margin-top: 2px; font-weight: 450; font-size: .8125rem; color: var(--muted); }
+.partner-summary td.partner-summary-info { padding-left: 6px; width: 22px; color: #797979; }
+.partner-summary-info svg { display: block; margin-left: auto; }
+.partner-summary tr { height: 44px; }
+@media (max-width: 359px) {
+  .partner-summary { padding: 0 10px; }
+  .partner-summary th { width: 46%; }
+}
 
-.partner-terms-empty, .partner-term-unknown, .partner-term small { color: var(--muted); }
-.partner-terms-empty { margin: 4px 0; font-size: .875rem; }
+.partner-term-unknown, .partner-term small { color: var(--muted); }
 .partner-terms-document { min-width: 0; overflow-wrap: anywhere; }
 .partner-terms-document > .partner-terms-meta { color: var(--muted); font-size: .875rem; }
 .partner-terms-document section { padding: 18px 0; border-bottom: 1px solid var(--line); }
@@ -65,8 +63,9 @@
 .partner-terms-document h2 { margin: 0 0 7px; }
 .partner-terms-document dl { margin: 0; }
 .partner-terms-document dl:empty { display: none; }
-.partner-terms-document section p { margin: 6px 0; line-height: 1.45; }
-.partner-terms-document section > :last-child { margin-bottom: 0; }
+.partner-terms-document p { margin: 8px 0; line-height: 1.45; }
+.partner-terms-document > :first-child, .partner-terms-document section > :first-child { margin-top: 0; }
+.partner-terms-document > :last-child, .partner-terms-document section > :last-child { margin-bottom: 0; }
 .partner-term {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
