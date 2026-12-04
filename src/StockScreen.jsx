@@ -1,6 +1,6 @@
 import ProductTerms from './ProductTerms';
 import { useId, useMemo, useState } from 'react';
-import { Package, PackageOpen, Warehouse, Factory, CreditCard, CircleHelp, Check, ChevronDown, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
+import { Package, PackageOpen, Warehouse, Factory, CreditCard, Check, ChevronDown, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import './stock-screen.css';
 
@@ -53,12 +53,11 @@ function StockDetails({ item, feed, today, onAsk }) {
 
 export function StockLegend() {
   const entries = [
-    [Package, 'Отгрузка только целыми упаковками или банками'],
-    [PackageOpen, 'Можно разукомплектовать: упаковки и отдельные штуки'],
+    [Package, 'Отгрузка только целыми упаковками, банками и т. д.'],
+    [PackageOpen, 'Можно брать упаковками и поштучно'],
     [Warehouse, 'Складской товар'],
     [Factory, 'Заказной товар — поставляем с завода под заказ'],
-    [CreditCard, 'Предоплата в процентах. 0% — без предоплаты, прочерк — ставка не указана'],
-    [CircleHelp, 'Тип товара не указан'],
+    [CreditCard, 'Предоплата указана в процентах. Прочерк — без предоплаты'],
     [ChevronDown, 'Раскрыть или свернуть остатки по складам'],
     [Plus, 'Добавить товар в заказ'],
     [Check, 'В заказе. Рядом указано выбранное количество'],

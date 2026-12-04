@@ -3,6 +3,7 @@ import { normalizeOrderStage, orderStages, sentStatus, validDate } from './order
 import { orderReference, quoteDraft } from './order-items.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
+import { parsePrepayment } from './prepayment.js';
 export const categories=['Новости','Обучение','Сертификаты'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
@@ -155,7 +156,8 @@ export function apply(s,u,a){
   const supplyType = x.supplytype ?? prior.get(sku)?.supplyType ?? null;
   check(!supplyType || ['Складской','Заказной'].includes(supplyType),'Тип товара: Складской или Заказной');
   const percent = x.prepayment === undefined ? prior.get(sku)?.prepayment : x.prepayment;
-  const prepayment = percent == null || percent === '' ? null : num(Number(percent),100);
+  const prepayment = parsePrepayment(percent);
+  check(prepayment !== undefined, 'Проверьте ставку предоплаты');
   let pack = prior.get(sku)?.pack ?? null;
   if ([x.packarea, x.packboards, x.packsale].some(value => value != null && value !== '')) {
    const area = Number(String(x.packarea).replace(',', '.'));

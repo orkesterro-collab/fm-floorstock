@@ -412,6 +412,22 @@ test('stock import replaces one source atomically, rejecting duplicate SKUs and 
  }
 });
 
+test('stock feeds distinguish an explicit prepayment dash from a missing or invalid rate', () => {
+ const state = fixture();
+ const importCsv = csv => apply(state, admin, { type:'stock', source:'А', rows:parseCsv(csv) });
+ const values = ['-', ' – ', '—', '−', '0', '  ', '25,5', '100'];
+ importCsv('sku;name;qty;prepayment\n' + values.map((v, i) => `P-${i};Дуб;2;${v}`).join('\n'));
+ assert.deepEqual(state.stock.map(x => x.prepayment), [0, 0, 0, 0, 0, null, 25.5, 100]);
+ importCsv('sku;name;qty\nP-6;Дуб;1');
+ assert.equal(state.stock[0].prepayment, 25.5);
+ for (const invalid of ['—5', '-1', '101', '— —']) {
+  assert.throws(() => importCsv('sku;name;qty;prepayment\nP-6;Дуб;1;' + invalid), /предоплаты/);
+  assert.equal(state.stock[0].prepayment, 25.5);
+ }
+ importCsv('sku;name;qty;prepayment\nP-6;Дуб;1;');
+ assert.equal(state.stock[0].prepayment, null);
+});
+
 test('the original demo remains usable for every supported role', () => {
  const state = demo();
  for (const user of [admin, ...state.people]) {
