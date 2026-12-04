@@ -1,0 +1,40 @@
+.shipping-calendar { display: grid; gap: 8px; min-width: 0; color: var(--ink); }
+.shipping-calendar h3, .shipping-calendar p { margin: 0; }
+.shipping-calendar-heading, .shipping-week-heading, .shipping-calendar-key, .shipping-load-key {
+  display: flex; align-items: center; gap: 8px;
+}
+.shipping-calendar-heading, .shipping-week-heading { justify-content: space-between; }
+.shipping-calendar-heading h3 { font-size: 1rem; }
+.shipping-date-jump {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px;
+  font-size: .875rem; font-weight: 600; color: #454545; cursor: pointer;
+}
+.shipping-date-jump input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; opacity: 0; cursor: pointer; }
+.shipping-date-jump input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; cursor: pointer; }
+.shipping-date-jump:focus-within, .shipping-calendar button:focus-visible { outline: 2px solid #383838; outline-offset: 1px; border-radius: 4px; }
+.shipping-week-heading { border-top: 1px solid var(--line); padding-top: 4px; font-size: .875rem; text-align: center; }
+.shipping-week-heading button { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 4px; }
+.shipping-week-heading button:disabled { opacity: .25; }
+.shipping-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; touch-action: pan-y pinch-zoom; }
+.shipping-day {
+  display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 86px; min-width: 0;
+  padding: 4px 1px; border: 1px solid #d7d7d7; border-radius: 8px;
+  color: #252525; background: #fff; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.shipping-day-label, .shipping-day-count { font-size: .78rem; }
+.shipping-day-label { color: var(--muted); }
+.shipping-day strong { margin-bottom: 2px; font-size: 1.05rem; }
+.shipping-day.busy { color: #773b23; background: #fff1e4; border-color: #e6ba96; }
+.shipping-day[aria-pressed=true] { background: #353535; border-color: #353535; color: #fff; }
+.shipping-day[aria-pressed=true] .shipping-day-label { color: #eee; }
+.shipping-calendar-key { flex-wrap: wrap; gap: 2px 16px; font-size: .8125rem; color: #4c4c4c; }
+.shipping-calendar-key b { font-size: .9375rem; color: #222; }
+.shipping-load-key, .shipping-calendar-source { font-size: .78rem; color: var(--muted); }
+.shipping-load-key { gap: 5px; }
+.shipping-load-key i { width: 12px; height: 12px; border-radius: 3px; background: #fff1e4; border: 1px solid #d7a47e; }
+.shipping-date-summary { display: grid; gap: 3px; padding: 9px 11px; background: #f4f4f4; border-radius: 8px; font-size: .875rem; }
+.shipping-date-summary > strong::first-letter { text-transform: uppercase; }
+.shipping-load-advice { display: flex; align-items: baseline; gap: 5px; color: #824221; }
+.shipping-load-advice svg { align-self: flex-start; flex: none; margin-top: 2px; }
+.shipping-cutoff { font-size: .8125rem; line-height: 1.4; color: #535353; }
+.shipping-cutoff.urgent { color: #80372a; }

@@ -8,7 +8,7 @@ const symbols = {
   '': [List, 'Заказы до отгрузки. Поиск по номеру, пометке, товару или артикулу.'],
   [sentStatus]: [Send, 'Заказ отправлен и ждёт подтверждения Флорстока.'],
   'Принят': [ClipboardCheck, 'Флорсток подтвердил условия заказа.'],
-  'Готов к выдаче': [PackageCheck, 'Товар собран, его можно забрать.'],
+  'Готов к выдаче': [PackageCheck, 'Можно выбрать заказы одного склада и отправить заявку на сборку к дате отгрузки.'],
   [shippedStatus]: [Truck, 'Заказы, отгруженные в текущем календарном году. В архиве свой поиск.'],
 };
 
@@ -58,8 +58,8 @@ export default function OrderFilters({ view, onSelect, onlyMine, onMineChange })
         {view.alertCounts[status] > 0 && <b aria-hidden="true">{view.alertCounts[status] > 99 ? '99+' : view.alertCounts[status]}</b>}
       </button>)}
     </div>
-    <div className="order-list-scope">
-      <span role="status">{view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год' : view.active || (onlyMine ? 'Мои заказы' : 'Заказы компании')} · {view.rows.length}</span>
+    <div className={'order-list-scope' + (onMineChange ? ' with-mine' : '')}>
+      <span role="status" aria-atomic="true">{view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год' : view.active || (onlyMine ? 'Мои заказы' : 'Заказы компании')}{' · '}{view.rows.length}</span>
       {onMineChange && <label className="order-mine"><span>Только мои</span>
         <input type="checkbox" checked={onlyMine} onChange={event => onMineChange(event.target.checked)} />
       </label>}

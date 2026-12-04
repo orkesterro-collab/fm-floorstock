@@ -5,11 +5,45 @@ import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
 export const categories=['Новости','Обучение','Сертификаты'];
-export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],plans:{},posts:[],feeds:{}});
+export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
+export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],pickingRequests:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
 export const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','');
 export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const demoProducts=[['EV-101','Дуб Вирдия светлый','Ламинат',248.6,67],['PP-208','Дуб натуральный','Паркет',146.5,108],['AF-304','Дуб Лаунж','Винил',92,79],['EV-115','Дуб дымчатый','Ламинат',318,68],['PP-220','Дуб жемчужный','Паркет',86.5,110],['AF-312','Травертин светлый','Винил',116,76]];
+const soldExamples=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
+const demoOrderAmounts=[...soldExamples,3250,2400,4260,1860];
+const demoWarehouseAt = index => index % 3 === 0 ? 'СРП' : 'Матусевича';
+
+function addReadyExamples(state, date) {
+ const examples = [
+  { id:'ФС-2398', warehouse:'Матусевича', sku:'EV-115', name:'Дуб дымчатый', qty:18.36, amount:1248.48 },
+  { id:'ФС-2399', warehouse:'СРП', sku:'AF-304', name:'Дуб Лаунж', qty:24.3, amount:1919.7 },
+ ];
+ for (const example of examples) {
+  if (!state.orders.some(order => order.id === example.id && order.shop === 'p-101')) {
+   state.orders.push({ ...example, shop:'p-101', seller:'boss', status:'Готов к выдаче', date, saleDate:'', revision:1 });
+  }
+ }
+}
+
+function migratePickingExamples(state) {
+ if (Array.isArray(state.pickingRequests)) return;
+ state.pickingRequests = [];
+ let exampleDate;
+ for (const [index, amount] of demoOrderAmounts.entries()) {
+  const [sku, name] = demoProducts[index % demoProducts.length];
+  const order = state.orders.find(row => row.shop === 'p-101' && row.id === 'ФС-' + (2401 + index)
+   && row.sku === sku && row.name === name && row.amount === amount && row.revision === 1);
+  if (!order) continue;
+  if (!Object.hasOwn(order, 'warehouse')) order.warehouse = demoWarehouseAt(index);
+  exampleDate = order.date;
+ }
+ if (exampleDate && state.people.some(user => user.shop === 'p-101' && user.id === 'boss')) addReadyExamples(state, exampleDate);
+}
+
 export function updateDemoCatalogue(state) {
+ migratePickingExamples(state);
  for (const shop of state.shops) shop.conditions = getDemoPartnerConditions(shop.id);
  for (const order of state.orders) order.status = normalizeOrderStage(order.status);
  const legacy = state.stock.find(item => item.source === '1С УТ · Минск' && item.sku === 'EV-101' && item.name === 'Дуб Вирдия светлый');
@@ -66,14 +100,19 @@ export function demo(){
  const s=empty(), m=period();
  s.shops=[{id:'p-101',name:'Паркет Студио'},{id:'p-102',name:'Дом паркета'}];
  s.people=[{id:'boss',name:'Анна Волкова',role:'director',shop:'p-101'},{id:'alex',name:'Алексей Миронов',role:'seller',shop:'p-101'},{id:'lena',name:'Елена Соколова',role:'seller',shop:'p-101'},{id:'boss2',name:'Ольга Крылова',role:'director',shop:'p-102'}];
- const products=[['EV-101','Дуб Вирдия светлый','Ламинат',248.6,67],['PP-208','Дуб натуральный','Паркет',146.5,108],['AF-304','Дуб Лаунж','Винил',92,79],['EV-115','Дуб дымчатый','Ламинат',318,68],['PP-220','Дуб жемчужный','Паркет',86.5,110],['AF-312','Травертин светлый','Винил',116,76]];
- s.stock=products.map(([sku,name,type,qty,price])=>({sku,name,type,qty,price,source:'1С УТ · Минск'}));
+ s.stock=demoProducts.map(([sku,name,type,qty,price])=>({sku,name,type,qty,price,source:'1С УТ · Минск'}));
  s.stock.push({...s.stock[0],source:'Поставщик · Север',qty:516},{...s.stock[2],source:'Поставщик · Север',qty:260});
  const today=Number(new Intl.DateTimeFormat('ru',{day:'numeric',timeZone:'Europe/Minsk'}).format(new Date()));
- const sold=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
  const recentStages=['Принят','Принят','Готов к выдаче',sentStatus];
  const recentOwners=['lena','boss','boss','alex'];
- s.orders=[...sold,3250,2400,4260,1860].map((amount,i)=>{const x=s.stock[i%6],date=m+'-'+String(Math.min(today,1+Math.round(i*(today-1)/12))).padStart(2,'0');return {id:'ФС-'+(2401+i),shop:'p-101',seller:recentOwners[i-sold.length] ?? (i%3?'alex':'lena'),sku:x.sku,name:x.name,qty:Math.round(amount/x.price*100)/100,amount,status:i<9?'Отгружен':recentStages[i-sold.length],date,saleDate:i<9?date:'',revision:1}});
+ s.orders=demoOrderAmounts.map((amount,i)=>{
+  const x=s.stock[i%demoProducts.length],date=m+'-'+String(Math.min(today,1+Math.round(i*(today-1)/12))).padStart(2,'0');
+  const shipped=i<soldExamples.length;
+  return {id:'ФС-'+(2401+i),shop:'p-101',seller:recentOwners[i-soldExamples.length] ?? (i%3?'alex':'lena'),
+   warehouse:demoWarehouseAt(i),sku:x.sku,name:x.name,qty:Math.round(amount/x.price*100)/100,amount,
+   status:shipped?'Отгружен':recentStages[i-soldExamples.length],date,saleDate:shipped?date:'',revision:1};
+ });
+ addReadyExamples(s, minskDay());
  s.plans['p-101/'+m]=60000;s.plans['p-102/'+m]=35000;
  s.posts=[{id:'p1',kind:'Новости',title:'Пополнение коллекции EVERSENSE',body:'В демонстрационном каталоге обновились остатки светлых древесных декоров. Доступный объём смотрите отдельно по каждому источнику.',date:m+'-01'}, {id:'p2',kind:'Обучение',title:'Как проверить наличие перед заказом',body:'Найдите товар по артикулу. Проверьте доступный метраж на складе Флорсток и дату выгрузки. Остаток поставщика учитывается отдельно. Согласуйте срок поставки перед подтверждением клиенту.',date:m+'-01'}];
  s.feeds=Object.fromEntries([...new Set(s.stock.map(x=>x.source))].map(k=>[k,new Date().toISOString()]));return updateDemoCatalogue(s);
@@ -84,7 +123,8 @@ export function visible(s,user){
  if(user.role==='logist')return {...empty(),inquiries,user,
   shops:s.shops.map(({id,name})=>({id,name})),people:s.people.map(({id,name})=>({id,name}))};
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
- return {...s,inquiries,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
+ const pickingRequests=(s.pickingRequests ?? []).filter(request=>admin||request.shop===shop);
+ return {...s,inquiries,pickingRequests,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
  orders:s.orders.filter(x=>admin||x.shop===shop),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
 }
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -129,9 +169,12 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   return number ? Math.max(largest, Number(number[1])) : largest;
  }, 0);
  check(Number.isSafeInteger(last + 1), 'Не удалось присвоить номер заказу.');
+ const chosenWarehouse = items[0].warehouse;
+ const warehouse = demoDispatchWarehouses.includes(chosenWarehouse) &&
+  items.every(item => item.warehouse === chosenWarehouse && item.source === '1С УТ · Минск') ? chosenWarehouse : '';
  const order = {
   id:'ФС-' + (last + 1), shop, seller:staff ? '' : user.id, createdBy:user.id, draftToken:token,
-  reference, items, amount:total, paidAmount:0, status:sentStatus, date:minskDay(now), saleDate:'', revision:1,
+  reference, items, warehouse, amount:total, paidAmount:0, status:sentStatus, date:minskDay(now), saleDate:'', revision:1,
   ...initialOrderComment(draft.orderComment, staff ? user : author, now),
  };
  state.orders.push(order);
@@ -182,6 +225,15 @@ export function apply(s,u,a){
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
  const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
  const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ if (o.warehouse !== undefined) row.warehouse = o.warehouse === '' || o.warehouse === null ? '' : word(o.warehouse);
+ if (previous?.status === 'Готов к выдаче') {
+  const picking = s.pickingRequests?.find(request => request.shop === o.shop && request.status !== 'refused' && request.orderIds.includes(id));
+  if (picking) {
+   check(row.warehouse === picking.warehouse, 'Заказ уже в заявке на сборку. Склад закреплён за заявкой.');
+   check(status === 'Готов к выдаче' || status === 'Отгружен', 'Заказ уже в заявке на сборку.');
+   check(status !== 'Отгружен' || picking.status === 'accepted', 'Сначала оператор должен принять заявку на сборку.');
+  }
+ }
  if(idx<0) Object.assign(row, initialOrderComment(o.orderComment, u));
  if(idx<0 && o.reference!==undefined) row.reference=orderReference(o.reference);
  if(idx<0 && o.unit) row.unit=word(o.unit);

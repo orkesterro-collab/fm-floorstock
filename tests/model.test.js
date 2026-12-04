@@ -5,6 +5,7 @@ import { exampleDraft, orderItems } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 import { minskDay } from '../src/inquiries.js';
+import { decidePicking } from '../src/picking.js';
 
 const admin = { id: 'fs', role: 'admin' };
 const director = { id: 'director-a', shop: 'a', role: 'director' };
@@ -99,6 +100,19 @@ test('legacy single rows, the four-position example and unpriced cart lines rema
  assert.equal(state.orders.length,count);
 });
 
+test('checkout assigns a dispatch warehouse only when every line has the same explicit local warehouse', () => {
+ const state = demo(), user = state.people.find(person => person.id === 'boss');
+ const [row, generic] = exampleDraft(state.stock);
+ const checkout = (token, rows) => placeDraftOrder(state, user, user.shop, {token, rows});
+ assert.equal(checkout('same', [row, {...row, qty:1}]).warehouse, 'Матусевича');
+ assert.equal(checkout('other', [{...row, warehouse:'СРП'}]).warehouse, 'СРП');
+ assert.equal(checkout('mixed', [row, {...row, warehouse:'СРП'}]).warehouse, '');
+ assert.equal(checkout('generic', [generic]).warehouse, '');
+ const supplier = {...state.stock.find(entry => entry.sku === row.sku), source:'Матусевича'};
+ state.stock.push(supplier);
+ assert.equal(checkout('supplier', [{...row, source:supplier.source}]).warehouse, '');
+});
+
 test('role views scope shops, people, orders and plans; emails stay out of views', () => {
  const state = fixture();
  state.orders = [order(), order({ id: 'ФС-2', seller: 'director-a' }), order({ id: 'ФС-3', shop: 'b', seller: 'seller-b' })];
@@ -118,6 +132,55 @@ test('role views scope shops, people, orders and plans; emails stay out of views
  assert.deepEqual(sellerView.plans, {});
  for (const view of [adminView, directorView, sellerView]) assert.ok(view.people.every(person => !Object.hasOwn(person, 'email')));
  assert.throws(() => visible(state, { ...seller, role: 'unknown' }), /Нет доступа/);
+});
+
+test('partners see their company picking requests, operators see all, logistics sees only inquiries', () => {
+ const state = fixture();
+ state.pickingRequests = [{id:'1',shop:'a'}, {id:'2',shop:'b'}];
+ for (const person of [seller, director]) assert.deepEqual(visible(state, person).pickingRequests, [state.pickingRequests[0]]);
+ assert.deepEqual(visible(state, admin).pickingRequests, state.pickingRequests);
+ assert.deepEqual(visible(state, {role:'logist'}).pickingRequests, []);
+ delete state.pickingRequests;
+ assert.deepEqual(visible(state, seller).pickingRequests, []);
+});
+
+test('operators can set the dispatch warehouse, with active picks keeping the warehouse and readiness together', () => {
+ const state = fixture(), ready = order({status:'Готов к выдаче', saleDate:''});
+ function update(changes) {
+  apply(state, admin, {type:'order', order:{...ready, revision:(state.orders[0]?.revision ?? 0) + 1, ...changes}});
+ }
+ update({});
+ assert.equal(state.orders[0].warehouse, undefined);
+ update({warehouse:'  Матусевича  '});
+ update({});
+ assert.equal(state.orders[0].warehouse, 'Матусевича');
+ assert.throws(() => update({warehouse:['СРП']}));
+ const pick = {shop:'a', status:'sent', warehouse:'Матусевича', orderIds:[ready.id]};
+ state.pickingRequests.push(pick);
+ for (const status of ['sent','accepted']) {
+  pick.status = status;
+  const before = structuredClone(state.orders);
+  assert.throws(() => update({warehouse:'СРП'}), /Склад/);
+  assert.throws(() => update({status:'Принят'}), /заявке/);
+  assert.deepEqual(state.orders, before);
+ }
+ update({status:'Отгружен', saleDate:ready.date});
+ assert.equal(state.orders[0].status, 'Отгружен');
+});
+
+test('grouped orders become independently shippable only after the operator accepts their request', () => {
+ const state = fixture();
+ state.orders = ['ФС-1','ФС-2'].map(id => order({id, status:'Готов к выдаче', warehouse:'СРП', saleDate:''}));
+ const pick = {id:'СБ-1', shop:'a', status:'sent', mode:'urgent', warehouse:'СРП', orderIds:state.orders.map(row => row.id)};
+ state.pickingRequests.push(pick);
+ const ship = index => apply(state, admin, {type:'order', order:{...state.orders[index], status:'Отгружен', saleDate:'2026-11-02', revision:2}});
+ assert.throws(() => ship(0), /принять заявку/);
+ assert.ok(state.orders.every(row => row.status === 'Готов к выдаче' && row.revision === 1));
+ decidePicking(state, admin, {id:pick.id, shop:pick.shop, decision:'accepted'});
+ ship(0);
+ assert.equal(state.orders[1].status, 'Готов к выдаче');
+ ship(1);
+ assert.ok(state.orders.every(row => row.status === 'Отгружен'));
 });
 
 test('only allowed roles can change data; directors invite sellers in their own shop', () => {
@@ -367,6 +430,29 @@ test('demo examples illustrate the new filters without changing stored approvals
  const saved = structuredClone(s.orders);
  updateDemoCatalogue(s);
  assert.deepEqual(s.orders, saved);
+});
+
+test('existing demo cabinets gain dispatch examples once without assigning warehouses to unrelated orders', () => {
+ const state = demo();
+ const newIds = ['ФС-2398','ФС-2399'];
+ delete state.pickingRequests;
+ state.orders = state.orders.filter(row => !newIds.includes(row.id));
+ for (const row of state.orders) delete row.warehouse;
+ const changed = state.orders.find(row => row.id === 'ФС-2411');
+ changed.revision = 3;
+ const unknown = {...state.orders.find(row => row.id === 'ФС-2412'), shop:'p-102'};
+ state.orders.push(unknown);
+ updateDemoCatalogue(state);
+ assert.equal(changed.warehouse, undefined);
+ assert.equal(unknown.warehouse, undefined);
+ const mine = state.orders.filter(row => row.shop === 'p-101' && row.seller === 'boss' && row.status === 'Готов к выдаче');
+ assert.equal(mine.filter(row => row.warehouse === 'Матусевича').length, 2);
+ assert.equal(mine.filter(row => row.warehouse === 'СРП').length, 1);
+ state.orders = state.orders.filter(row => row.id !== newIds[0]);
+ mine[0].warehouse = '';
+ const previous = structuredClone(state.orders);
+ updateDemoCatalogue(state);
+ assert.deepEqual(state.orders, previous);
 });
 
 test('CSV supports BOM, Unicode, both delimiters, CRLF and escaped multiline fields', () => {
