@@ -9,7 +9,7 @@ import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPr
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderReferenceField } from './OrderContents';
-import PartnerConditions from './PartnerConditions';
+import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderPrice, quoteDraft } from './order-items';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
@@ -18,16 +18,17 @@ import { useCatalogue } from './catalogue';
 
 const STORAGE_KEY = 'floorstock-fm-mobile-demo-v1';
 const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец', logist: 'Логист' };
+const CONDITIONS_PAGE = 'Условия партнёра';
 const PAGES = {
   'Обзор': ['Обзор', LayoutDashboard], 'Остатки': ['Остатки покрытий', Layers], 'Заказы': ['Заказы', Package],
   'Планы продаж': ['План продаж', Target], 'Команда': ['Команда магазина', Users], 'Баллы': ['Баллы за продажи', Coins],
   'Материалы': ['Материалы партнёра', BookOpen], 'Ещё': ['Ваш кабинет', MoreHorizontal],
-  'Запросы': ['Мои запросы', MessageSquare],
+  'Запросы': ['Мои запросы', MessageSquare], [CONDITIONS_PAGE]: [CONDITIONS_PAGE, FileText],
 };
 const PRIMARY_PAGES = ['Обзор', 'Остатки', 'Заказы', 'Ещё'];
 const ORDER_TABS = [['requests', 'Запросы'], ['orders', 'Заказы']];
 const ARCHIVE_HASH = '#orders/shipped';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы' };
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы', '#conditions': CONDITIONS_PAGE };
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
@@ -183,6 +184,7 @@ export default function App() {
   const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery);
   const morePages = logist ? ['Запросы'] : ['Запросы', 'Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
   const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
+  const activeNav = page === CONDITIONS_PAGE ? 'Обзор' : navigation.includes(page) ? page : 'Ещё';
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
   const preferredTab = defaultOrdersTab(inquiries);
   const [orderTab, setOrderTab] = useState(() => {
@@ -201,7 +203,7 @@ export default function App() {
     const partnerRequests = nextPage === 'Запросы' && nextRole !== 'logist';
     const destination = partnerRequests ? 'Заказы' : nextPage;
     if (destination === 'Заказы') setOrderTab(partnerRequests ? 'requests' : tab ?? preferredTab);
-    const hashes = { 'Остатки': 'stock', 'Заказы': orderStage === shippedStatus ? ARCHIVE_HASH : 'orders', 'Запросы': partnerRequests ? 'requests' : 'logist' };
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderStage === shippedStatus ? ARCHIVE_HASH : 'orders', 'Запросы': partnerRequests ? 'requests' : 'logist', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(destination); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -357,10 +359,12 @@ export default function App() {
     </header>
     <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
       {page === 'Обзор' && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>Обзор</h1>}
+      {page === CONDITIONS_PAGE && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>Входящие запросы</h1>}
       {ordersPage && <OrdersTabs active={orderTab} onSelect={selectOrderTab} activeRef={titleRef} />}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
+      {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
         <PartnerConditions key={shopId} conditions={activeShop?.conditions} />
         <button className="metric-card overview-orders" onClick={() => go('Заказы', { tab: 'orders' })}>
@@ -424,7 +428,7 @@ export default function App() {
     {inquiryPanel && <InquirySheet panel={inquiryPanel} product={inquiryProduct} onClose={() => setInquiryPanel(null)} onSubmit={submitInquiry} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
       stock={state.stock} {...cart} onSubmit={submitDraft} />
-    <nav className={logist ? "bottom-nav logistics-nav" : "bottom-nav"} aria-label="Основная навигация">{navigation.map(name => { const Icon = PAGES[name][1]; const active = page === name || name === 'Ещё' && !navigation.includes(page); return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />{name === 'Запросы' && inquiries.some(isPendingInquiry) && <span className="nav-count" aria-label="Ждут ответа">{inquiries.filter(isPendingInquiry).length}</span>}{name === 'Заказы' && pendingOrders.length > 0 && <span className="nav-count" aria-label={`${pendingOrders.length} в работе`}>{pendingOrders.length}</span>}</span><span>{name}</span></button>; })}</nav>
+    <nav className={logist ? "bottom-nav logistics-nav" : "bottom-nav"} aria-label="Основная навигация">{navigation.map(name => { const Icon = PAGES[name][1]; const active = activeNav === name; return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />{name === 'Запросы' && inquiries.some(isPendingInquiry) && <span className="nav-count" aria-label="Ждут ответа">{inquiries.filter(isPendingInquiry).length}</span>}{name === 'Заказы' && pendingOrders.length > 0 && <span className="nav-count" aria-label={`${pendingOrders.length} в работе`}>{pendingOrders.length}</span>}</span><span>{name}</span></button>; })}</nav>
     <dialog ref={dialog} className="bottom-sheet" aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
       {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modal === 'Заказ' ? selected.id : modal}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
         {modal === 'Условные обозначения' ? (ordersPage ? <OrderLegend /> : <StockLegend />) : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Выберите профиль для просмотра кабинета.</p><div className="role-options">{profiles.map(account => {
