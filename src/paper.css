@@ -8,6 +8,7 @@
 .app-header {
   min-height: 46px;
   padding: 0 14px;
+  gap: 6px;
   color: #171717;
   border-bottom: 0;
 }
@@ -18,7 +19,44 @@
   height: 1px;
   background: #c6c6c6;
 }
-.app-header .brand { font-size: 1.55rem; font-weight: 750; }
+.app-header .brand {
+  min-width: 0;
+  margin-inline-end: auto;
+  padding-block: 4px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 2px 10px;
+  font-size: 1.55rem;
+  font-weight: 750;
+}
+.brand-partner {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: .875rem;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: normal;
+  color: #575757;
+}
+.app-header > button:not(.brand) { flex: none; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.overview-orders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  margin-bottom: 18px;
+}
+.overview-orders > strong { grid-area: 1 / 2 / span 2; margin: 0; }
+.overview-orders .metric-foot { margin: 0; }
 
 .paper-vignette, .paper-driver {
   display: block;

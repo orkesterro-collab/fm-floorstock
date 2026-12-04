@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, MoreHorizontal, X, Plus, Search, Truck, Check, Building2, Info, RefreshCw, FileText, LogIn, ShoppingBag, MessageSquare } from 'lucide-react';
+import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, MoreHorizontal, X, Plus, Search, Truck, Check, Building2, Info, RefreshCw, FileText, LogIn, MessageSquare } from 'lucide-react';
 import { demo, demoId, updateDemoCatalogue, visible, apply, placeDraftOrder, period, monthLabel, money, totals, categories } from './model';
 import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
@@ -162,14 +162,16 @@ export default function App() {
   const { draft } = cart;
   const draftCount = new Set(draft.map(line => line.displaySku || line.sku)).size;
   const company = state.shops.find(item => item.id === shopId)?.name || 'Магазин';
+  const headerPartner = logist ? 'Все партнёры' : company;
   const companyOrders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const myOrders = companyOrders.filter(order => order.seller === user.id);
   const listOrders = onlyMine ? myOrders : companyOrders;
   const orders = seller ? myOrders : companyOrders;
   const people = state.people.filter(person => person.shop === shopId);
-  const { sales, sold } = totals(orders, month);
+  const reportMonth = page === 'Обзор' ? orderDay.slice(0, 7) : month;
+  const { sales, sold } = totals(orders, reportMonth);
   const points = totals(orders.filter(order => order.seller), month).points;
-  const target = state.plans[`${shopId}/${month}`] || 0;
+  const target = state.plans[`${shopId}/${reportMonth}`] || 0;
   const percentage = target ? Math.round(sales / target * 100) : 0;
   const pendingOrders = listOrders.filter(isOpenOrder);
   const personName = id => sample.people.find(person => person.id === id && person.shop === shopId)?.name || 'Без привязки';
@@ -189,7 +191,7 @@ export default function App() {
   useEffect(() => {
     if (ordersPage && filter !== list.active) setFilter(list.active);
   }, [ordersPage, filter, list.active]);
-  const fullHeading = page !== 'Остатки' && !ordersPage && page !== 'Запросы';
+  const fullHeading = page !== 'Обзор' && page !== 'Остатки' && !ordersPage && page !== 'Запросы';
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
 
@@ -304,27 +306,26 @@ export default function App() {
     go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
   }
   function resetDemo() { try { const fresh = demo(); persist(fresh); changeProfile(fresh.people.find(person => person.id === 'boss')); setMonth(period()); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
-  function orderCards(rows, inList = false) {
+  function orderCards(rows) {
     if (!rows.length) {
-      if (inList && inArchive) {
+      if (inArchive) {
         if (archiveQuery.trim()) return <Empty icon={Search} title="В архиве ничего не найдено" text="Проверьте номер заказа, пометку или название товара." />;
         return <Empty icon={Truck} title={(onlyMine ? 'Ваших отгрузок' : 'Отгрузок') + ' за ' + list.archiveYear + ' год пока нет'}
           text={onlyMine ? 'Снимите галочку «Только мои», чтобы посмотреть отгрузки компании.' : undefined} />;
       }
-      if (inList && (query || list.active)) return <Empty title="Заказы не найдены" text="Попробуйте другое название или статус." />;
-      if (inList && onlyMine) return <Empty title="У вас пока нет текущих заказов" text="Снимите галочку «Только мои», чтобы увидеть заказы компании." />;
+      if (query || list.active) return <Empty title="Заказы не найдены" text="Попробуйте другое название или статус." />;
+      if (onlyMine) return <Empty title="У вас пока нет текущих заказов" text="Снимите галочку «Только мои», чтобы увидеть заказы компании." />;
       return <Empty title="Текущих заказов пока нет" />;
     }
     return <div className="order-list">{rows.map(order => {
       const labels = attentionLabels(order, orderDay);
-      const owner = inList && !onlyMine ? personName(order.seller) : '';
-      const archived = inList && inArchive;
-      const date = archived ? order.saleDate : order.date;
+      const owner = onlyMine ? '' : personName(order.seller);
+      const date = inArchive ? order.saleDate : order.date;
       return <article className="order-card" key={`${order.shop}/${order.id}`}>
         <div className="order-card-top"><button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
           aria-label={['Заказ ' + order.id, order.reference, order.status, ...labels, owner].filter(Boolean).join(', ')}>
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> / {order.reference}</span>}
-        </button><time className="secondary-text" dateTime={date} title={archived ? 'Дата отгрузки' : 'Дата заказа'}>{dateLabel(date)}</time></div>
+        </button><time className="secondary-text" dateTime={date} title={inArchive ? 'Дата отгрузки' : 'Дата заказа'}>{dateLabel(date)}</time></div>
         <OrderContents order={order} />
         {owner && <span className="order-owner">{owner}</span>}
         <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
@@ -342,7 +343,9 @@ export default function App() {
   const liveOrder = selected && companyOrders.find(order => order.id === selected.id && order.shop === selected.shop);
   return <div className="app-frame">
     <header className="app-header">
-      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label="Флорсток — главная">Флорсток</button>
+      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label={`Флорсток — главная, ${headerPartner}`}>
+        <span>Флорсток</span><span className="brand-partner">{headerPartner}</span>
+      </button>
       {(page === 'Остатки' || (ordersPage && orderTab === 'orders')) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
       {logist ? <button className="inline-link" onClick={() => openModal('Профиль')}>Логист</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
@@ -350,18 +353,20 @@ export default function App() {
         <span>{draftCount}</span>
       </button>}
     </header>
-    {fullHeading && <div className="demo-strip"><span className="demo-label">Демо</span><span>Данные примера</span><button onClick={() => openModal('Рабочий доступ')} aria-label="О демонстрационной версии"><Info size={17} /><span>Подробнее</span></button></div>}
     <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
-      {fullHeading && <div className="page-heading"><p className="eyebrow">{logist ? 'Флорсток' : company} <span>·</span> {ROLES[role]}</p><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Обзор', 'Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
+      {page === 'Обзор' && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>Обзор</h1>}
+      {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>Входящие запросы</h1>}
       {ordersPage && <OrdersTabs active={orderTab} onSelect={selectOrderTab} activeRef={titleRef} />}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === 'Обзор' && <>
-        <section className="sales-hero" aria-label={seller ? 'Мои продажи' : 'Объём продаж'}><div className="hero-label"><ShoppingBag size={19} /><span>{seller ? 'Мои продажи' : 'Продажи магазина'}</span></div><div className="hero-amount">{money(sales)} <span>BYN</span></div><p>По отгруженным заказам за месяц</p><div className="hero-bottom"><span>{sold.length} {countLabel(sold.length, ['отгрузка', 'отгрузки', 'отгрузок'])}</span><button onClick={() => go(seller ? 'Баллы' : 'Планы продаж')}>Подробнее <ChevronRight size={17} /></button></div></section>
-        <div className="metric-grid"><button className="metric-card" onClick={() => go('Заказы', { tab: 'orders' })}><span className="metric-label"><Package size={19} />В работе</span><strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong><span className="metric-foot">От отправки до выдачи</span></button><button className="metric-card" onClick={() => go('Баллы')}><span className="metric-label"><Coins size={19} />{seller ? 'Мои баллы' : 'Баллы команды'}</span><strong>{money(points)}<small>балл.</small></strong><span className="metric-foot">За отгрузки в месяце</span></button></div>
-        {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => go('Планы продаж')}>Открыть</button></div></section>}
-        <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={month} sold={sold} target={target} /></section>
-        <section className="recent-section"><SectionTitle title="Текущие заказы"><button className="inline-link" onClick={() => go('Заказы', { tab: 'orders' })}>Все текущие</button></SectionTitle>{orderCards(pendingOrders.slice(0, 3))}</section>
+        <button className="metric-card overview-orders" onClick={() => go('Заказы', { tab: 'orders' })}>
+          <span className="metric-label"><Package size={19} />В работе</span>
+          <strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong>
+          <span className="metric-foot">От отправки до выдачи</span>
+        </button>
+        {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => { setMonth(reportMonth); go('Планы продаж'); }}>Открыть</button></div></section>}
+        <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={reportMonth} sold={sold} target={target} /></section>
       </>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
@@ -380,7 +385,7 @@ export default function App() {
           {searchText && <button aria-label="Очистить поиск" onClick={() => setSearchText('')}><X size={18} /></button>}</label>
           <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined} />
         </div>
-        {orderCards(list.rows, true)}
+        {orderCards(list.rows)}
         <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />
       </div>}
       {page === 'Планы продаж' && <>
