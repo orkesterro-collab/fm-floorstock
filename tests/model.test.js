@@ -2,10 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visible } from '../src/model.js';
 import { exampleDraft, orderItems, orderLineName } from '../src/order-items.js';
-import { attentionLabels, isOpenOrder, matchesOrderFilter, missedAlert, orderAlerts, paymentAlert, shippingAlert, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
+import { attentionLabels, isOpenOrder, matchesOrderFilter, missedAlert, orderAlerts, overdueOrderDeadline, paymentAlert, shippingAlert, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 import { minskDay } from '../src/inquiries.js';
 import { decidePicking } from '../src/picking.js';
+
+test('only elapsed deadlines on outstanding orders are overdue', () => {
+ const day = '2026-12-05';
+ for (const status of ['Выслан', 'Принят', 'Готов к выдаче']) {
+  assert.equal(overdueOrderDeadline({status}, '2026-12-04', day), true);
+  for (const value of [day, '2026-12-06', '', '2026-11-31', null]) {
+   assert.equal(overdueOrderDeadline({status}, value, day), false);
+  }
+ }
+ for (const status of ['Отгружен', 'Отменён', 'Возврат']) {
+  assert.equal(overdueOrderDeadline({status}, '2026-12-04', day), false);
+ }
+});
 
 const admin = { id: 'fs', role: 'admin' };
 const director = { id: 'director-a', shop: 'a', role: 'director' };

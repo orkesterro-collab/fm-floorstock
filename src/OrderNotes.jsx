@@ -25,12 +25,11 @@ export function OrderCommentField({ value, onChange }) {
   </details>;
 }
 
-export default function OrderNotes({ order }) {
-  const notes = order.notes;
+export default function OrderNotes({ notes }) {
   if (!notes?.length) return null;
-  return <section className="order-notes" aria-label="Комментарии к заказу">
-    <h3>{notes.length === 1 ? 'Комментарий к заказу' : 'Комментарии к заказу'}</h3>
+  return <details className="order-disclosure order-notes">
+    <summary>{notes.length === 1 ? 'Комментарий к заказу' : 'Комментарии к заказу · ' + notes.length}</summary>
     {notes.map(note => <article key={note.id}><div><strong>{note.name}</strong>
       <time dateTime={note.at}>{time.format(new Date(note.at))}</time></div><p>{note.text}</p></article>)}
-  </section>;
+  </details>;
 }

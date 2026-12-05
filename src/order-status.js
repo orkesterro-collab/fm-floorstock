@@ -20,6 +20,10 @@ export function validDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+export function overdueOrderDeadline(order, value, day) {
+  return isOpenOrder(order) && validDate(value) && value < day;
+}
+
 // The agreed percentage and recorded payment belong to this particular order.
 export function remainingPrepayment(order) {
   const hasAgreedRate = Number.isFinite(order.prepayment);

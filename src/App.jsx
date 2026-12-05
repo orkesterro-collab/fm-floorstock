@@ -10,7 +10,7 @@ import PickingPanel, { DispatchQueue } from './PickingPanel';
 import { createPicking, decidePicking, dispatchView, readyStatus } from './picking';
 import { demoWarehouseReport } from './warehouse-load';
 import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } from './inquiries';
-import { attentionLabels, dispatchFilter, isOpenOrder, missedAlert, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus, shippingAlert, validDate } from './order-status';
+import { attentionLabels, dispatchFilter, isOpenOrder, orderFilterView, orderStages, overdueOrderDeadline, remainingPrepayment, sentStatus, shippedStatus, validDate } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
@@ -77,49 +77,60 @@ function AlertBadges({ labels }) {
   return <span className="order-alerts">{labels.map(label => <span className="status order-alert" key={label}><OrderSymbol status={label} size={14} />{label}</span>)}</span>;
 }
 
-function OrderDeadline({ label, value, day, due = false, fallback }) {
-  return <div className={due ? 'deadline-due' : undefined}><dt>{label}</dt><dd>
-    {validDate(value) ? <time dateTime={value} title={dateLabel(value)}>{cardDate(value, day)}</time>
-      : fallback || <span className="deadline-empty"><span aria-hidden="true">—</span><span className="visually-hidden">Не указан</span></span>}
+function OrderDate({ value, day, deadlineFor, short = false, fallback = '—' }) {
+  if (!validDate(value)) return fallback;
+  const late = deadlineFor && overdueOrderDeadline(deadlineFor, value, day);
+  return <time dateTime={value} className={late ? 'order-date-overdue' : undefined} title={dateLabel(value)}>
+    {late && <span className="visually-hidden">Срок прошёл. </span>}
+    {short ? cardDate(value, day) : dateLabel(value)}
+  </time>;
+}
+
+function OrderDeadline({ label, value, day, order, fallback }) {
+  return <div><dt>{label}</dt><dd>
+    <OrderDate value={value} day={day} deadlineFor={order} short fallback={fallback ||
+      <span className="deadline-empty"><span aria-hidden="true">—</span><span className="visually-hidden">Не указан</span></span>} />
   </dd></div>;
 }
 
-function OrderDetails({ order, booking, day, admin, company, sellerName }) {
+function OrderDetails({ order, booking, day, admin, company, sellerName, notes, busy }) {
   const stage = booking ? dispatchFilter : order.status;
   const editable = admin && orderStages.includes(order.status);
   const remaining = remainingPrepayment(order);
   const perItemTerms = order.prepayment == null && order.items?.some(line => line.prepayment != null);
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
-  const requestedTiming = order.earliestDelivery ? 'Ближайшая дата' : 'Не указано';
   const info = [
-    ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
-    ['Клиенту к', validDate(order.neededOn) ? dateLabel(order.neededOn) : requestedTiming],
-    ['Вывезти до', validDate(order.shipBy) ? dateLabel(order.shipBy) : 'Не назначено'],
-    ...(booking ? [[booking.status === 'accepted' ? 'Подтверждённый вывоз' : 'Запрошен вывоз', dateLabel(booking.date)]] : []),
-    ['Склад отгрузки', order.warehouse || 'Уточняется'],
-    ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
-    ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
+    ['Магазин', company], ['Продавец', sellerName], ['Склад отгрузки', order.warehouse || 'Уточняется'],
+    ['Дата заказа', <OrderDate value={order.date} />],
+    ['Клиенту к', <OrderDate value={order.neededOn} day={day} deadlineFor={order} fallback={order.earliestDelivery ? 'Ближайшая дата' : '—'} />],
+    ['Вывезти до', <OrderDate value={order.shipBy} day={day} deadlineFor={order} />],
   ];
+  if (booking) info.push([booking.status === 'accepted' ? 'Подтверждённый вывоз' : 'Запрошен вывоз',
+    <OrderDate value={booking.date} day={day} deadlineFor={order} />]);
+  if (order.status === shippedStatus && order.saleDate) info.push(['Дата отгрузки', <OrderDate value={order.saleDate} />]);
+  if (order.inquiryId) info.push(['Основание', 'Запрос № ' + order.inquiryNumber],
+    ['Согласованная поставка', <OrderDate value={order.deliveryOn} day={day} deadlineFor={order} />]);
   const items = orderItems(order);
   if (admin && items.every(line => Number.isFinite(line.unitCost))) {
     const totalCost = items.reduce((sum, line) => sum + Math.round(line.qty * Math.round(line.unitCost * 100)), 0) / 100;
     info.push(['Себестоимость заказа', money(totalCost) + ' BYN']);
   }
-  if (order.inquiryId) info.push(['Основание', 'Запрос № ' + order.inquiryNumber], ['Согласованная поставка', dateLabel(order.deliveryOn)]);
   if (order.prepayment != null) info.push(['Предоплата', money(order.prepayment) + '%']);
   else if (perItemTerms) info.push(['Предоплата', 'По условиям позиций']);
   if (prepaymentExpected || order.paidAmount > 0) info.push(['Внесено', money(order.paidAmount ?? 0) + ' BYN']);
-  if (prepaymentExpected && remaining != null && isOpenOrder(order)) info.push(['Осталось к предоплате', money(remaining) + ' BYN']);
+  if (prepaymentExpected && remaining != null && isOpenOrder(order)) info.push(['К предоплате', money(remaining) + ' BYN']);
   return <>
-    <div className="order-detail-title">
-      {order.reference && <div className="order-detail-reference"><small>Номер или пометка партнёра</small><strong>{order.reference}</strong></div>}
-      <OrderContents order={order} detailed showCosts={admin} />
+    <dl className="order-facts" aria-label="Сведения о заказе">{info.map(([label, value]) =>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <div className="order-detail-status">
       <span className="status order-stage"><OrderSymbol status={stage} />{stage}</span><AlertBadges labels={attentionLabels(order, day, booking)} />
-      {order.status === sentStatus && <small className="secondary-text">Ожидает подтверждения Флорстока.</small>}
-      {order.status === 'Принят' && <small className="secondary-text">Флорсток подтвердил условия заказа.</small>}
+      {order.status === sentStatus && <small className="secondary-text">Ждёт подтверждения</small>}
+      {order.status === 'Принят' && <small className="secondary-text">Условия подтверждены</small>}
     </div>
-    <dl className="detail-list">{info.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {editable && <>
+    <OrderContents order={order} detailed showCosts={admin} />
+    <div className="order-detail-total"><span>Итого по заказу</span><strong>{order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'}</strong></div>
+    <OrderNotes notes={notes} />
+    {editable && <details className="order-disclosure"><summary>Изменить заказ</summary><div className="order-edit-fields">
       <Field label="Статус заказа"><Select name="status" defaultValue={order.status}>{orderStages.map(stage => <option key={stage}>{stage}</option>)}</Select></Field>
       <Field label="Склад отгрузки"><Select name="warehouse" defaultValue={order.warehouse || ''}>
         <option value="">Уточняется</option>
@@ -131,7 +142,9 @@ function OrderDetails({ order, booking, day, admin, company, sellerName }) {
         <Field label="Внесено, BYN"><input name="paidAmount" type="number" inputMode="decimal" min="0" max="1000000000" step="0.01" defaultValue={order.paidAmount ?? ''} placeholder="0" /></Field>
       </div>
       <Field label="Вывезти со склада до"><input type="date" name="shipBy" defaultValue={order.shipBy || ''} /></Field>
-    </>}
+      <p className="form-note">{LOCAL_NOTE}</p>
+      <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить в демо'}</button>
+    </div></details>}
   </>;
 }
 
@@ -399,10 +412,10 @@ export default function App() {
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> · {order.reference}</span>}
         </button></div>
         <dl className="order-deadlines">
-          <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} fallback={order.earliestDelivery && 'Ближайшая дата'} />
-          <OrderDeadline label="Вывезти до" value={order.shipBy} day={orderDay} due={labels.includes(shippingAlert)} />
+          <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} order={order} fallback={order.earliestDelivery && 'Ближайшая дата'} />
+          <OrderDeadline label="Вывезти до" value={order.shipBy} day={orderDay} order={order} />
           {booking && <OrderDeadline label={booking.status === 'accepted' ? 'Вывоз на' : 'Запрошен вывоз'} value={booking.date}
-            day={orderDay} due={labels.includes(missedAlert)} />}
+            day={orderDay} order={order} />}
         </dl>
         <OrderContents order={order} />
         <div className="order-meta">
@@ -561,8 +574,10 @@ export default function App() {
         </button>;
       })}
     </nav>
-    <dialog ref={dialog} className="bottom-sheet" aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
-      {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modalTitle}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
+    <dialog ref={dialog} className={modal === 'Заказ' ? 'bottom-sheet order-sheet' : 'bottom-sheet'} aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
+      {modal && <>{modal !== 'Заказ' && <div className="sheet-grip" aria-hidden="true" />}<div className="sheet-heading"><h2 id="sheet-title">{modalTitle}
+        {modal === 'Заказ' && selected.reference && <small className="order-sheet-reference"><span className="visually-hidden">Пометка партнёра. </span>{selected.reference}</small>}
+      </h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
         {conditionOpen ? <div className="sheet-content"><PartnerConditionsDetails conditions={activeShop?.conditions} termId={selected.id} /></div>
           : modal === 'Условные обозначения' ? (ordersPage ? <OrderLegend /> : <StockLegend />) : modal === 'Профиль' ? <div className="sheet-content"><p className="sheet-description">Выберите профиль для просмотра кабинета.</p><div className="role-options">{profiles.map(account => {
             const active = user.id === account.id && user.role === account.role;
@@ -571,7 +586,8 @@ export default function App() {
             </button>;
           })}</div><p className="form-note">Демонстрационные профили.</p></div>
           : <form className="sheet-content" onSubmit={submit}>
-                {modal === 'Заказ' && <OrderDetails order={selected} booking={dispatch.byOrder.get(selected.id)} day={orderDay} admin={admin} company={company} sellerName={personName(selected.seller)} />}
+                {modal === 'Заказ' && <OrderDetails order={selected} booking={dispatch.byOrder.get(selected.id)} day={orderDay} admin={admin}
+                  company={company} sellerName={personName(selected.seller)} notes={liveOrder?.notes} busy={busy} />}
                 {modal === 'План на месяц' && <><Field label="Месяц"><input type="month" name="month" defaultValue={month} required /></Field><Field label="План продаж, BYN"><input type="number" inputMode="decimal" name="amount" min="0" max="1000000000" step="0.01" defaultValue={target || ''} required /></Field></>}
                 {modal === 'Приглашение' && <><Field label="Имя сотрудника"><input name="name" autoComplete="off" maxLength={160} placeholder="Имя и фамилия" required /></Field><Field label="Email сотрудника"><input type="email" name="email" inputMode="email" autoComplete="off" maxLength={160} placeholder="name@example.com" required /></Field><Field label="Роль"><Select name="role"><option value="seller">Продавец</option>{admin && <option value="director">Директор магазина</option>}</Select></Field><div className="info-card"><Info size={18} /><p>Будет создано демо-приглашение. Письмо на этот адрес не отправляется.</p></div></>}
                 {modal === 'Новый магазин' && <><Field label="Название магазина"><input name="name" maxLength={160} required /></Field><Field label="Код партнёра из 1С" hint="Латинские буквы, цифры, дефис или подчёркивание"><input name="id" autoCapitalize="none" autoComplete="off" pattern="[A-Za-z0-9_-]+" maxLength={160} required /></Field></>}
@@ -593,9 +609,8 @@ export default function App() {
                   <Field label="Продавец"><Select name="seller"><option value="">Без привязки</option>{people.filter(person => !person.pending).map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</Select></Field>
                   <OrderCommentField />
                 </>}
-                {error && <p className="form-error" role="alert">{error}</p>}{(modal !== 'Заказ' || (admin && orderStages.includes(selected.status))) && <><p className="form-note">{LOCAL_NOTE}</p><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить в демо'}</button></>}
+                {error && <p className="form-error" role="alert">{error}</p>}{modal !== 'Заказ' && <><p className="form-note">{LOCAL_NOTE}</p><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить в демо'}</button></>}
               </form>}
-        {modal === 'Заказ' && liveOrder && <OrderNotes order={liveOrder} />}
       </>}
     </dialog>
     {notice && <div className="toast" role="status"><Check size={18} /><span>{notice.message || notice}</span>

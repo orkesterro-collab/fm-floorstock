@@ -30,27 +30,17 @@ export default function OrderContents({ order, detailed = false, showCosts = fal
       </li>)}
     </ul>;
   }
-  if (items.some(line => Number.isFinite(line.unitPrice))) {
-    const costs = showCosts && items.some(line => Number.isFinite(line.unitCost));
-    return <table className="draft-table order-prices" aria-label={'Состав и стоимость заказа ' + order.id}>
-      <caption>Стоимость в BYN</caption>
-      <thead><tr><th scope="col">Кол-во</th>
-        {costs && <th scope="col"><abbr title="Себестоимость за единицу">Себест.</abbr></th>}
-        <th scope="col">Опт</th><th scope="col">Сумма</th></tr></thead>
-      {items.map((line, index) => <tbody key={index}>
-        <tr><th colSpan={costs ? 4 : 3} scope="rowgroup">{line.name}
-          <small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small>
-        </th></tr>
-        <tr><td>{quantity.format(line.qty)} {line.unit || 'м²'}</td>
-          {costs && <td>{priceText(line.unitCost)}</td>}
-          <td>{priceText(line.unitPrice)}</td><td><strong>{priceText(line.amount)}</strong></td></tr>
-      </tbody>)}
-    </table>;
-  }
-  return <table className="order-contents" aria-label={'Состав заказа ' + order.id}>
-    <tbody>{items.map((line, index) => <tr key={index}>
-      <th scope="row">{line.name}<small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small></th>
-      <td>{quantity.format(line.qty)} {line.unit || 'м²'}</td>
-    </tr>)}</tbody>
+  return <table className="order-detail-items" aria-label={'Состав и стоимость заказа ' + order.id + ' в BYN'}>
+    <thead><tr><th scope="col">Товар</th><th scope="col">Кол-во</th><th scope="col">Опт</th><th scope="col">Сумма</th></tr></thead>
+    <tbody>{items.map((line, index) => {
+      const itemInfo = [line.sku, line.warehouse !== order.warehouse && line.warehouse].filter(Boolean).join(' · ');
+      return <tr key={index}>
+        <th scope="row">{line.name || line.sku}{itemInfo && <small>{itemInfo}</small>}</th>
+        <td>{quantity.format(line.qty)} <span className="order-item-unit">{line.unit || 'м²'}</span></td>
+        <td>{priceText(line.unitPrice)}{showCosts && Number.isFinite(line.unitCost) &&
+          <small><abbr title="Себестоимость за единицу">Себ.</abbr> {priceText(line.unitCost)}</small>}</td>
+        <td><strong>{priceText(line.amount)}</strong></td>
+      </tr>;
+    })}</tbody>
   </table>;
 }
