@@ -38,6 +38,16 @@
 .inquiry-card .inquiry-button { justify-self: start; }
 .inquiry-fields { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: end; gap: 9px; }
 .inquiry-fields > *, .inquiry-form .select-wrap, .inquiry-form select { min-width: 0; width: 100%; }
+.inquiry-ask-fields { row-gap: 0; }
+.inquiry-ask-fields .inquiry-earliest {
+  grid-column: -2 / -1; justify-self: end; display: flex; align-items: center; gap: 7px;
+  width: fit-content; max-width: 100%; min-height: 44px; font-size: .875rem; cursor: pointer;
+}
+.inquiry-earliest input { width: 18px; height: 18px; margin: 0; accent-color: var(--forest); }
+.inquiry-date-pending {
+  display: flex; align-items: center; min-height: 48px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: #f4f4f4; color: var(--muted); font-weight: 400;
+}
 .inquiry-form input[type=date], .inquiry-form input[type=datetime-local] { appearance: none; min-width: 0; max-width: 100%; text-align: left; }
 .inquiry-form textarea { resize: vertical; }
 .inquiry-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }

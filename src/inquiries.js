@@ -35,9 +35,12 @@ function date(value, today) {
 }
 
 export function inquiryFields(values, today = minskDay()) {
-  const qty = quantity(values.qty), neededOn = date(values.neededOn, today), comment = commentText(values.comment);
-  requireValue(qty != null || neededOn || comment, 'Укажите количество, выберите дату или напишите вопрос.');
-  return { qty, neededOn, comment };
+  const earliestDelivery = values.earliestDelivery === true || values.earliestDelivery === 'true';
+  const neededOn = earliestDelivery ? '' : date(values.neededOn, today);
+  const qty = quantity(values.qty), comment = commentText(values.comment);
+  requireValue(qty != null || neededOn || earliestDelivery || comment,
+    'Укажите количество, выберите дату, отметьте «Ближайшая дата» или напишите вопрос.');
+  return { qty, neededOn, ...(earliestDelivery && { earliestDelivery }), comment };
 }
 
 export function replyFields(values, currentMinute = minskMinute()) {
@@ -149,6 +152,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,
     status: sentStatus, date: today, saleDate: '', revision: 1,
     inquiryId: row.id, inquiryNumber: row.number, neededOn: row.neededOn || '', deliveryOn,
+    ...(row.earliestDelivery && { earliestDelivery: true }),
   });
   row.orderId = id;
   row.revision++;

@@ -77,10 +77,10 @@ function AlertBadges({ labels }) {
   return <span className="order-alerts">{labels.map(label => <span className="status order-alert" key={label}><OrderSymbol status={label} size={14} />{label}</span>)}</span>;
 }
 
-function OrderDeadline({ label, value, day, due = false }) {
+function OrderDeadline({ label, value, day, due = false, fallback }) {
   return <div className={due ? 'deadline-due' : undefined}><dt>{label}</dt><dd>
     {validDate(value) ? <time dateTime={value} title={dateLabel(value)}>{cardDate(value, day)}</time>
-      : <span className="deadline-empty"><span aria-hidden="true">—</span><span className="visually-hidden">Не указан</span></span>}
+      : fallback || <span className="deadline-empty"><span aria-hidden="true">—</span><span className="visually-hidden">Не указан</span></span>}
   </dd></div>;
 }
 
@@ -90,9 +90,10 @@ function OrderDetails({ order, booking, day, admin, company, sellerName }) {
   const remaining = remainingPrepayment(order);
   const perItemTerms = order.prepayment == null && order.items?.some(line => line.prepayment != null);
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
+  const requestedTiming = order.earliestDelivery ? 'Ближайшая дата' : 'Не указано';
   const info = [
     ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
-    ['Клиенту к', validDate(order.neededOn) ? dateLabel(order.neededOn) : 'Не указано'],
+    ['Клиенту к', validDate(order.neededOn) ? dateLabel(order.neededOn) : requestedTiming],
     ['Вывезти до', validDate(order.shipBy) ? dateLabel(order.shipBy) : 'Не назначено'],
     ...(booking ? [[booking.status === 'accepted' ? 'Подтверждённый вывоз' : 'Запрошен вывоз', dateLabel(booking.date)]] : []),
     ['Склад отгрузки', order.warehouse || 'Уточняется'],
@@ -398,7 +399,7 @@ export default function App() {
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> · {order.reference}</span>}
         </button></div>
         <dl className="order-deadlines">
-          <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} />
+          <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} fallback={order.earliestDelivery && 'Ближайшая дата'} />
           <OrderDeadline label="Вывезти до" value={order.shipBy} day={orderDay} due={labels.includes(shippingAlert)} />
           {booking && <OrderDeadline label={booking.status === 'accepted' ? 'Вывоз на' : 'Запрошен вывоз'} value={booking.date}
             day={orderDay} due={labels.includes(missedAlert)} />}

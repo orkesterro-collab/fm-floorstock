@@ -38,11 +38,10 @@ function statusLabel(row) {
 }
 
 function RequestDetails({ row }) {
+  const timing = row.earliestDelivery ? 'Ближайшая дата поставки' : row.neededOn && 'к ' + dateLabel(row.neededOn);
   return <div className="inquiry-details">
-    {(row.qty != null || row.neededOn) && <p>{[
-      row.qty != null && area(row.qty, row.unit),
-      row.neededOn && 'к ' + dateLabel(row.neededOn),
-    ].filter(Boolean).join(' ')}</p>}
+    {(row.qty != null || timing) && <p>{[row.qty != null && area(row.qty, row.unit), timing]
+      .filter(Boolean).join(row.earliestDelivery ? ' · ' : ' ')}</p>}
     {row.comment && <p className="inquiry-text">{row.comment}</p>}
   </div>;
 }
@@ -134,6 +133,21 @@ function CalendarField({ label, name, initial, min = minskDay(), required = fals
   </label>;
 }
 
+function RequestFields({ unit, today }) {
+  const [earliest, setEarliest] = useState(false);
+  return <div className="inquiry-fields inquiry-ask-fields">
+    <QuantityField unit={unit} />
+    <label className="field"><span>К какой дате нужен товар?</span>
+      <input type="date" name="neededOn" min={today} disabled={earliest} hidden={earliest} />
+      {earliest && <span className="inquiry-date-pending">Уточнит логист</span>}
+    </label>
+    <label className="inquiry-earliest">Ближайшая дата
+      <input type="checkbox" name="earliestDelivery" value="true" checked={earliest}
+        onChange={event => setEarliest(event.target.checked)} />
+    </label>
+  </div>;
+}
+
 function CommentField({ isReply, required = false, initial = '' }) {
   return <label className="field"><span>{isReply ? 'Комментарий к ответу' : 'Комментарий'}</span>
     <textarea name="comment" rows={3} maxLength={commentLimit} required={required} defaultValue={initial}
@@ -142,7 +156,7 @@ function CommentField({ isReply, required = false, initial = '' }) {
 
 function ReplyForm({ row, minute }) {
   const previous = row.reply;
-  const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn ? 'available' : 'message'));
+  const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn || row.earliestDelivery ? 'available' : 'message'));
   return <>
     <RequestDetails row={row} />
     <label className="field"><span>Вариант ответа</span>
@@ -195,8 +209,7 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
       <button className="square-button" type="button" autoFocus disabled={busy} onClick={close} aria-label="Закрыть окно"><X size={20} /></button></header>
     <form className="sheet-content inquiry-form" onSubmit={submit}>
       <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3>{(row || item).sku} {(row || item).name}</h3></div>
-      {mode === 'ask' && <><div className="inquiry-fields"><QuantityField unit={unit} />
-        <CalendarField label="К какой дате нужен товар?" name="neededOn" /></div><CommentField />
+      {mode === 'ask' && <><RequestFields unit={unit} today={minute.slice(0, 10)} /><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
       {mode === 'reply' && <ReplyForm row={row} minute={minute} />}
       {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />

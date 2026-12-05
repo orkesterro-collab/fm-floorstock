@@ -88,6 +88,21 @@ test('validates only supplied fields and accepts local decimal input', () => {
     {neededOn: '2026-12-32'}, {neededOn: '2026-11-30'}]) assert.throws(() => inquiryFields(fields, '2026-12-01'));
 });
 
+test('earliest delivery is a request in its own right and the offer still needs a concrete date', () => {
+  const {state, partner, ask, change} = fixture();
+  const row = change(partner, {...ask, comment: '', earliestDelivery: 'true'});
+  assert.deepEqual([row.earliestDelivery, row.neededOn, row.qty], [true, '', null]);
+  assert.equal(visible(JSON.parse(JSON.stringify(state)), staff).inquiries[0].earliestDelivery, true);
+  assert.equal(inquiryFields({earliestDelivery: true, neededOn: '2026-11-30'}, '2026-12-01').neededOn, '');
+  assert.throws(() => inquiryFields({earliestDelivery: 'false'}, '2026-12-01'));
+  const offer = {type: 'reply', id: row.id, revision: row.revision, kind: 'available', qty: 5, decisionBy: '2026-12-03T15:00'};
+  assert.throws(() => change(staff, offer), /дату поставки/);
+  change(staff, {...offer, deliveryOn: '2026-12-05'});
+  change(partner, {type: 'convert', id: row.id, revision: row.revision});
+  const order = state.orders.find(entry => entry.id === row.orderId);
+  assert.deepEqual([order.earliestDelivery, order.neededOn, order.deliveryOn], [true, '', '2026-12-05']);
+});
+
 test('a partner sees scoped replies, and an interim date, message or refusal cannot create an order', () => {
   const {state, partner, ask, change} = fixture();
   const row = change(partner, ask);
