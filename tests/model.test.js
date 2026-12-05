@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visible } from '../src/model.js';
-import { exampleDraft, orderItems } from '../src/order-items.js';
+import { exampleDraft, orderItems, orderLineName } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 import { minskDay } from '../src/inquiries.js';
@@ -353,6 +353,41 @@ test('legacy orders recover only the partner date from their own linked inquiry'
  updateDemoCatalogue(state);
  assert.deepEqual(state.orders.map(row => row.neededOn), ['2026-12-31',undefined,undefined,undefined,'']);
  assert.equal(linked.deliveryOn, '2026-12-24');
+});
+
+test('deadline sorting is chronological across warehouses, with stable ties and missing dates last', () => {
+ const day = '2026-12-05', status = 'Готов к выдаче';
+ const rows = [
+  order({id:'A', status, warehouse:'СРП', neededOn:'2027-01-02', shipBy:'2026-12-03'}),
+  order({id:'B', status, warehouse:'Матусевича', neededOn:day, shipBy:'2026-12-10'}),
+  order({id:'C', status, warehouse:'СРП', neededOn:'2026-02-30', shipBy:day}),
+  order({id:'D', status, warehouse:'Матусевича', neededOn:day, deliveryOn:day, shipBy:''}),
+  order({id:'E', status:'Выслан', neededOn:day, saleDate:'', shipBy:''}),
+ ];
+ const ids = (group, sort, stage = status) => orderFilterView(group, '', stage, day, '', sort).rows.map(row => row.id);
+ assert.deepEqual(ids(rows, 'neededOn'), ['B','D','A','C']);
+ assert.deepEqual(ids(rows, 'shipBy'), ['A','C','B','D']);
+ assert.deepEqual(ids(rows, 'shipBy', 'Требует отгрузки'), ['A','C']);
+ assert.deepEqual(ids(rows, 'recent'), ['A','B','C','D']);
+ const archive = rows.map((row,i) => ({...row, status:'Отгружен', saleDate:i === 4 ? '2025-12-31' : '2026-12-0' + (i + 1)}));
+ assert.deepEqual(ids(archive, 'neededOn', 'Отгружен'), ['D','B','A','C']);
+ assert.deepEqual(ids(archive, 'recent', 'Отгружен'), ['D','C','B','A']);
+ assert.deepEqual(rows.map(row => row.id), ['A','B','C','D','E']);
+});
+
+test('full names, assigned list names and the displayed quantity find the same order', () => {
+ const state = fixture();
+ const raw = 'sku;name;shortname;qty;price\nМ-1;Инженерная доска Дуб Песок фаска;Песчаный дуб;200;45';
+ apply(state, admin, {type:'stock', source:'Склад', rows:parseCsv(raw)});
+ const draft = {token:'short-label', rows:[{sku:'М-1',name:state.stock[0].name,qty:58.32,source:'Склад',warehouse:'Склад'}]};
+ const saved = placeDraftOrder(state, seller, 'a', draft);
+ assert.equal(orderLineName(saved.items[0]), 'Песчаный дуб');
+ assert.equal(saved.items[0].name, 'Инженерная доска Дуб Песок фаска');
+ assert.equal(orderLineName({name:'Паркетная доска «Дуб Речной», 14 мм'}), 'Паркет · Дуб Речной');
+ assert.equal(orderLineName({name:'Заказная планка'}), 'Заказная планка');
+ for (const query of ['песчаный дуб', 'фаска', '58,32 м²', '58.32', 'М-1']) {
+  assert.deepEqual(orderFilterView(state.orders, query, '', saved.date).rows, [saved]);
+ }
 });
 
 test('the shipment archive uses the shipment date and rolls over at Minsk New Year', () => {

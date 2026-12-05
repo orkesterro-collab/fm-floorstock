@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { AlarmClock, ClipboardCheck, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
+import { AlarmClock, ArrowDownWideNarrow, ClipboardCheck, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
 import { openStages, orderAlerts, orderStages, paymentAlert, readyStatus, sentStatus, shippedStatus, shippingAlert } from './order-status';
 
 const symbols = {
   [paymentAlert]: [CreditCard, 'До полной предоплаты осталась сумма к внесению.'],
   [shippingAlert]: [AlarmClock, 'Наступил указанный в заказе срок отгрузки.'],
-  '': [List, 'Заказы до отгрузки. Поиск по номеру, пометке, товару или артикулу.'],
+  '': [List, 'Заказы до отгрузки. Поиск по номеру, пометке, товару, артикулу или количеству.'],
   [sentStatus]: [Send, 'Заказ отправлен и ждёт подтверждения Флорстока.'],
   'Принят': [ClipboardCheck, 'Флорсток принял заказ. В карточке видна желаемая дата поставки партнёра.'],
   [readyStatus]: [PackageCheck, 'Можно выбрать заказы одного склада и отправить заявку на сборку к дате отгрузки.'],
@@ -44,11 +44,16 @@ export function useOrderScope(user) {
   return [mine, setMine];
 }
 
-export default function OrderFilters({ view, onSelect, onlyMine, onMineChange }) {
+export default function OrderFilters({ view, onSelect, onlyMine, onMineChange, sort, onSort }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
   const keys = [...orderAlerts.filter(label => view.alertCounts[label] > 0), '', ...openStages];
   const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
   const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год' : view.active ? filterLabel(view.active) : scope;
+  const sorts = [
+    ['recent', 'Новые', view.archiveYear ? 'Сначала последние отгрузки' : 'Сначала новые заказы'],
+    ['neededOn', 'Клиенту к', 'Сначала ближайшая дата, указанная клиентом'],
+    ['shipBy', 'Вывезти до', 'Сначала ближайший срок вывоза со склада'],
+  ];
   return <div className="order-keys" role="group" aria-label="Фильтры заказов">
     {!view.archiveYear && <div className="order-key-bank" role="group" aria-label="Этапы и отметки заказа">
       {keys.map(status => <button key={status} type="button"
@@ -62,6 +67,12 @@ export default function OrderFilters({ view, onSelect, onlyMine, onMineChange })
         {view.alertCounts[status] > 0 && <b aria-hidden="true">{view.alertCounts[status] > 99 ? '99+' : view.alertCounts[status]}</b>}
       </button>)}
     </div>}
+    <div className="order-sort" role="group" aria-label="Сортировка заказов">
+      <span className="order-sort-caption"><ArrowDownWideNarrow size={15} aria-hidden="true" />Сортировка</span>
+      <div className="order-sort-options">{sorts.map(([key, label, hint]) =>
+        <button key={key} type="button" aria-pressed={sort === key} title={hint} onClick={() => onSort(key)}>{label}</button>)}
+      </div>
+    </div>
     <div className="order-list-scope">
       <span role="status" aria-atomic="true">{heading}{' · '}{view.rows.length}</span>
       {onMineChange && <label className="order-mine"><span>Только мои</span>

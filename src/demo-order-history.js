@@ -1,32 +1,6 @@
 import { isOpenOrder, matchesOrderFilter, readyStatus, sentStatus, shippedStatus } from './order-status.js';
 import { daysApart, shiftDay } from './warehouse-load.js';
-
-// Fictional order-line snapshots. Each product has a selling unit, a pack size,
-// an acquisition cost and a wholesale price in BYN per selling unit.
-const products = {
-  parquet: { unit: 'м²', rows: [
-    ['ПК-301', 'Паркетная доска «Дуб Речной», 14 мм', 2.16, 94.20, 121.80],
-    ['ПК-308', 'Паркет «Ясень Туман», 13 мм', 1.92, 86.40, 114.50],
-    ['ПК-315', 'Паркет «Дуб Медовый», английская ёлка', 1.44, 123.60, 158.90],
-    ['ПК-322', 'Паркет «Дуб Табачный», браш', 2.20, 107.80, 142.60],
-  ] },
-  laminate: { unit: 'м²', rows: [
-    ['ЛМ-411', 'Ламинат «Дуб Северный», 8 мм', 2.24, 24.80, 34.90],
-    ['ЛМ-417', 'Ламинат «Ясень Льняной», 8 мм', 2.18, 29.30, 39.60],
-    ['ЛМ-426', 'Ламинат «Дуб Мускат», 10 мм', 1.98, 37.50, 49.80],
-    ['ЛМ-432', 'Ламинат «Дуб Графит», 12 мм', 1.80, 46.20, 60.40],
-  ] },
-  glue: { unit: 'кг', rows: [
-    ['КЛ-511', 'Паркетный клей «Основа MS», 15 кг', 15, 11.80, 16.40],
-    ['КЛ-518', 'Силановый клей «Паркет Эластик», 12 кг', 12, 15.60, 21.70],
-    ['КЛ-524', 'Паркетный клей «Монтаж ПУ», 10 кг', 10, 10.20, 14.30],
-  ] },
-  plinth: { unit: 'пог. м', rows: [
-    ['ПЛ-611', 'Плинтус МДФ «Белый шёлк», 80 мм', 2.4, 6.30, 9.80],
-    ['ПЛ-619', 'Плинтус «Дуб Лён», шпон, 70 мм', 2.4, 11.20, 16.50],
-    ['ПЛ-623', 'Плинтус под окраску «Линия», 100 мм', 2.5, 8.90, 13.40],
-  ] },
-};
+import { demoOrderProducts } from './demo-order-products.js';
 
 const baskets = [
   ['laminate'], ['parquet', 'glue', 'plinth'], ['laminate', 'plinth'],
@@ -40,8 +14,8 @@ const cents = value => Math.round(value * 100);
 function orderLines(kinds, warehouse, integer) {
   let area = 0;
   return kinds.map(kind => {
-    const { unit, rows } = products[kind];
-    const [sku, name, pack, baseCost, basePrice] = rows[integer(0, rows.length - 1)];
+    const { unit, rows } = demoOrderProducts[kind];
+    const [sku, name, shortName, pack, baseCost, basePrice] = rows[integer(0, rows.length - 1)];
     let packs;
     if (kind === 'glue') packs = area ? Math.ceil(area * 1.15 / pack) : integer(1, 6);
     else if (kind === 'plinth') packs = area ? Math.ceil((4 * Math.sqrt(area) + 5) / pack) : integer(4, 28);
@@ -51,7 +25,7 @@ function orderLines(kinds, warehouse, integer) {
     const unitCost = Math.round(cents(baseCost) * integer(96, 104) / 100) / 100;
     const unitPrice = Math.round(cents(basePrice) * (packs >= 22 ? 95 : 100) / 100) / 100;
     const amount = Math.round(qty * cents(unitPrice)) / 100;
-    return { sku, name, qty, unit, warehouse, unitCost, unitPrice, amount };
+    return { sku, name, shortName, qty, unit, warehouse, unitCost, unitPrice, amount };
   });
 }
 
@@ -95,7 +69,7 @@ export function addDemoOrderHistory(state, today, warehouses) {
       else if (status === sentStatus) paidCents = 0;
       else if (status === 'Принят' && i % 3 !== 0) paidCents = i % 2 ? 0 : Math.floor(depositCents / 2);
       const shipBy = status === readyStatus ? shiftDay(today, integer(-2, 7)) : '';
-      const neededOn = shipped ? saleDate : shipBy || shiftDay(today, integer(2, 20));
+      const neededOn = shipped ? saleDate : shipBy ? shiftDay(shipBy, i % 4) : shiftDay(today, integer(2, 20));
       state.orders.push({
         id, shop, seller: sellers[integer(0, sellers.length - 1)], warehouse, status, date, neededOn,
         reference: references[integer(0, references.length - 1)] + ' ' + integer(12, 268),

@@ -102,9 +102,10 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     const product = state.stock.find(item => item.sku === action.sku && item.source === action.source);
     requireValue(product, 'Позиция больше не найдена в каталоге.');
     const fields = inquiryFields(action, today);
+    const shortName = productTerms?.shortName || product.shortName;
     const next = {
       id: action.id, number: rows.reduce((last, entry) => Math.max(last, entry.number), 0) + 1,
-      sku: product.sku, source: product.source, name: productTerms?.name || product.name,
+      sku: product.sku, source: product.source, name: productTerms?.name || product.name, ...(shortName && {shortName}),
       unit: productTerms?.unit || product.unit || 'м²', shop: shopId, author: user.id,
       ...fields, createdAt: now.toISOString(), revision: 1, reply: null, orderId: '',
     };
@@ -139,10 +140,11 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   let id = base;
   for (let suffix = 2; state.orders.some(order => order.shop === row.shop && order.id === id); suffix++) id = base + '-' + suffix;
   const { qty, deliveryOn } = row.reply;
+  const shortName = row.shortName || product?.shortName;
   state.orders.push({
     id, reference: orderReference(action.reference), shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
     ...initialOrderComment(action.orderComment, user, now),
-    sku: row.sku, source: row.source, name: row.name, unit: row.unit,
+    sku: row.sku, source: row.source, name: row.name, ...(shortName && {shortName}), unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,
     status: sentStatus, date: today, saleDate: '', revision: 1,

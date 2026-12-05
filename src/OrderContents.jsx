@@ -1,4 +1,4 @@
-import { orderItems, referenceLimit } from './order-items';
+import { orderItems, orderLineName, referenceLimit } from './order-items';
 import { minskDay } from './inquiries';
 
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 10 });
@@ -22,7 +22,15 @@ export function OrderReferenceField(props) {
 
 export default function OrderContents({ order, detailed = false, showCosts = false }) {
   const items = orderItems(order);
-  if (detailed && items.some(line => Number.isFinite(line.unitPrice))) {
+  if (!detailed) {
+    return <ul className="order-lines" aria-label={'Состав заказа ' + order.id}>
+      {items.map((line, index) => <li key={index}>
+        <span className="order-line-name" title={line.name}>{orderLineName(line)}</span>
+        <span className="order-line-qty">{quantity.format(line.qty)} {line.unit || 'м²'}</span>
+      </li>)}
+    </ul>;
+  }
+  if (items.some(line => Number.isFinite(line.unitPrice))) {
     const costs = showCosts && items.some(line => Number.isFinite(line.unitCost));
     return <table className="draft-table order-prices" aria-label={'Состав и стоимость заказа ' + order.id}>
       <caption>Стоимость в BYN</caption>
@@ -41,7 +49,7 @@ export default function OrderContents({ order, detailed = false, showCosts = fal
   }
   return <table className="order-contents" aria-label={'Состав заказа ' + order.id}>
     <tbody>{items.map((line, index) => <tr key={index}>
-      <th scope="row">{line.name}{detailed && <small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small>}</th>
+      <th scope="row">{line.name}<small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small></th>
       <td>{quantity.format(line.qty)} {line.unit || 'м²'}</td>
     </tr>)}</tbody>
   </table>;

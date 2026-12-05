@@ -1,7 +1,9 @@
 import { stockForDisplay } from './stock-view.js';
 import { fromSaleUnits, fulfillment } from './pack-quantity.js';
+import { demoListNames } from './demo-order-products.js';
 
 export const orderItems = order => order.items?.length ? order.items : [order];
+export const orderLineName = line => line.shortName?.trim() || demoListNames.get(line.name) || line.name || line.sku;
 export const sameProduct = (a, b) => a.sku === b.sku && a.source === b.source;
 export const orderPrice = product => product?.promo ?? (product?.wholesale === undefined ? product?.price : product.wholesale) ?? null;
 export const referenceLimit = 160;

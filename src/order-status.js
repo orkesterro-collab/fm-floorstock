@@ -1,4 +1,4 @@
-import { orderItems } from './order-items.js';
+import { orderItems, orderLineName } from './order-items.js';
 
 export const sentStatus = 'Выслан';
 export const shippedStatus = 'Отгружен';
@@ -48,15 +48,28 @@ export function matchesOrderFilter(order, filter, day) {
   return order.status !== shippedStatus && (!filter || order.status === filter || attentionLabels(order, day).includes(filter));
 }
 
+const searchText = text => text.toLocaleLowerCase('ru').replace(/(\d)[.,](?=\d)/g, '$1,');
+
 function searchOrders(orders, query) {
-  const words = query.toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
+  const words = searchText(query).trim().split(/\s+/).filter(Boolean);
   return words.length ? orders.filter(order => {
-    const text = [order.id, order.reference, ...orderItems(order).flatMap(line => [line.sku, line.name])].join(' ').toLocaleLowerCase('ru');
+    const text = searchText([order.id, order.reference, ...orderItems(order).flatMap(line =>
+      [line.sku, line.name, orderLineName(line), line.qty, line.unit || 'м²'])].join(' '));
     return words.every(word => text.includes(word));
   }) : orders;
 }
 
-export function orderFilterView(orders, currentQuery, selected, day, archiveQuery = currentQuery) {
+function sortByDeadline(rows, field) {
+  if (field !== 'neededOn' && field !== 'shipBy') return rows;
+  // Stable ties retain the original list order. ISO dates sort before the missing-date key.
+  const key = row => validDate(row[field]) ? row[field] : '\uffff';
+  return rows.sort((a, b) => {
+    const first = key(a), second = key(b);
+    return first < second ? -1 : first > second ? 1 : 0;
+  });
+}
+
+export function orderFilterView(orders, currentQuery, selected, day, archiveQuery = currentQuery, sort = 'recent') {
   const found = searchOrders(orders.filter(order => order.status !== shippedStatus), currentQuery);
   const alertCounts = Object.fromEntries(orderAlerts.map(label => [label, 0]));
   for (const order of found) {
@@ -67,9 +80,9 @@ export function orderFilterView(orders, currentQuery, selected, day, archiveQuer
     const shipments = orders.filter(order => matchesOrderFilter(order, shippedStatus, day));
     const rows = searchOrders(shipments, archiveQuery).sort((a, b) =>
       b.saleDate.localeCompare(a.saleDate) || b.id.localeCompare(a.id));
-    return { active: shippedStatus, archiveYear: year, alertCounts, rows };
+    return { active: shippedStatus, archiveYear: year, alertCounts, rows: sortByDeadline(rows, sort) };
   }
   const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
   return { active, alertCounts, readyCount: found.filter(order => order.status === readyStatus).length,
-    rows: found.filter(order => matchesOrderFilter(order, active, day)) };
+    rows: sortByDeadline(found.filter(order => matchesOrderFilter(order, active, day)), sort) };
 }

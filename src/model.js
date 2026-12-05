@@ -208,7 +208,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   check(!draft.prices || draft.prices[index] === price, 'Цена позиции «' + row.name + '» изменилась. Проверьте корзину.');
   if (price != null) num(price);
   return {
-   ...row, name:product.name, unit:product.unit || 'м²', unitPrice:price,
+   ...row, name:product.name, ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
    amount:cents == null ? null : cents / 100, prepayment:product.prepayment ?? null,
   };
  });
@@ -259,7 +259,8 @@ export function apply(s,u,a){
    pack = {area, boards, split: x.packsale === 'boards'};
   }
   const unit = x.unit || prior.get(sku)?.unit;
-  return {sku,name:word(x.name),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+  const shortName = x.shortname ?? x.shortName ?? prior.get(sku)?.shortName;
+  return {sku,name:word(x.name),...(shortName && {shortName:word(shortName)}),type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop),status=normalizeOrderStage(o.status);
@@ -273,6 +274,7 @@ export function apply(s,u,a){
  const unpriced=(previous?.inquiryId || previous?.items?.length) && o.amount==null;
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
  const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
+ if (!previous?.items?.length && o.shortName !== undefined) line.shortName = o.shortName ? word(o.shortName) : '';
  const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
  if (o.warehouse !== undefined) row.warehouse = o.warehouse === '' || o.warehouse === null ? '' : word(o.warehouse);
  if (previous?.status === 'Готов к выдаче') {

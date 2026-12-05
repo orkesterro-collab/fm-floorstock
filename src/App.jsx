@@ -10,12 +10,13 @@ import PickingPanel from './PickingPanel';
 import { createPicking, decidePicking, readyStatus } from './picking';
 import { demoWarehouseReport } from './warehouse-load';
 import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } from './inquiries';
-import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus } from './order-status';
+import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus, shippingAlert, validDate } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderItems, orderPrice, quoteDraft } from './order-items';
+import { dayMonth } from './stock-view';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
 
@@ -40,6 +41,7 @@ function orderHash(stage) { return stage === readyStatus ? READY_HASH : stage ==
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
+const cardDate = (value, day) => value.slice(0, 4) === day.slice(0, 4) ? dayMonth(value) : dateLabel(value);
 const initials = name => name.split(' ').slice(0, 2).map(part => part[0]).join('');
 const countLabel = (count, forms) => forms[count % 100 >= 11 && count % 100 <= 14 ? 2 : count % 10 === 1 ? 0 : count % 10 >= 2 && count % 10 <= 4 ? 1 : 2];
 const validState = value => value && ['shops', 'people', 'stock', 'orders', 'posts'].every(key => Array.isArray(value[key])) && value.plans && value.feeds && value.people.some(person => person.role === 'director' && person.shop === 'p-101') && value.people.some(person => person.role === 'seller' && person.shop === 'p-101');
@@ -72,6 +74,13 @@ function AlertBadges({ labels }) {
   return <span className="order-alerts">{labels.map(label => <span className="status order-alert" key={label}><OrderSymbol status={label} size={14} />{label}</span>)}</span>;
 }
 
+function OrderDeadline({ label, value, day, due = false }) {
+  return <div className={due ? 'deadline-due' : undefined}><dt>{label}</dt><dd>
+    {validDate(value) ? <time dateTime={value} title={dateLabel(value)}>{cardDate(value, day)}</time>
+      : <span className="deadline-empty"><span aria-hidden="true">—</span><span className="visually-hidden">Не указан</span></span>}
+  </dd></div>;
+}
+
 function OrderDetails({ order, day, admin, company, sellerName }) {
   const editable = admin && orderStages.includes(order.status);
   const remaining = remainingPrepayment(order);
@@ -79,7 +88,8 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
   const info = [
     ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
-    ...(order.neededOn || order.status === 'Принят' ? [['Желаемая дата поставки', order.neededOn ? dateLabel(order.neededOn) : 'Не указана']] : []),
+    ['Клиенту к', validDate(order.neededOn) ? dateLabel(order.neededOn) : 'Не указано'],
+    ['Вывезти до', validDate(order.shipBy) ? dateLabel(order.shipBy) : 'Не назначено'],
     ['Склад отгрузки', order.warehouse || 'Уточняется'],
     ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
     ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
@@ -94,7 +104,6 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   else if (perItemTerms) info.push(['Предоплата', 'По условиям позиций']);
   if (prepaymentExpected || order.paidAmount > 0) info.push(['Внесено', money(order.paidAmount ?? 0) + ' BYN']);
   if (prepaymentExpected && remaining != null && isOpenOrder(order)) info.push(['Осталось к предоплате', money(remaining) + ' BYN']);
-  if (order.shipBy) info.push(['Отгрузить до', dateLabel(order.shipBy)]);
   return <>
     <div className="order-detail-title">
       {order.reference && <div className="order-detail-reference"><small>Номер или пометка партнёра</small><strong>{order.reference}</strong></div>}
@@ -115,7 +124,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
         <Field label="Предоплата, %"><input name="prepayment" type="number" inputMode="decimal" min="0" max="100" step="0.01" defaultValue={order.prepayment ?? ''} placeholder={perItemTerms ? 'По позициям' : 'Не указана'} /></Field>
         <Field label="Внесено, BYN"><input name="paidAmount" type="number" inputMode="decimal" min="0" max="1000000000" step="0.01" defaultValue={order.paidAmount ?? ''} placeholder="0" /></Field>
       </div>
-      <Field label="Отгрузить до"><input type="date" name="shipBy" defaultValue={order.shipBy || ''} /></Field>
+      <Field label="Вывезти со склада до"><input type="date" name="shipBy" defaultValue={order.shipBy || ''} /></Field>
     </>}
   </>;
 }
@@ -137,6 +146,8 @@ export default function App() {
   const [month, setMonth] = useState(period());
   const [query, setQuery] = useState('');
   const [archiveQuery, setArchiveQuery] = useState('');
+  const [activeSort, setActiveSort] = useState('recent');
+  const [archiveSort, setArchiveSort] = useState('recent');
   const [filter, setFilter] = useState(() => window.location.hash === READY_HASH ? readyStatus : window.location.hash === ARCHIVE_HASH ? shippedStatus : '');
   const [materialKind, setMaterialKind] = useState('Обучение');
   const [orderDay, setOrderDay] = useState(today);
@@ -206,7 +217,8 @@ export default function App() {
   const inArchive = filter === shippedStatus;
   const searchText = inArchive ? archiveQuery : query;
   const setSearchText = inArchive ? setArchiveQuery : setQuery;
-  const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery);
+  const sort = inArchive ? archiveSort : activeSort;
+  const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery, sort);
   const accountPages = seller ? ['Баллы'] : ['Планы продаж', 'Команда', 'Баллы'];
   const navigation = logist ? ['Запросы'] : PRIMARY_PAGES;
   const materials = page === 'Обучение' ? state.posts.filter(post => !materialKind || post.kind === materialKind) : [];
@@ -332,7 +344,7 @@ export default function App() {
         if (!product) throw new Error('У выбранного покрытия нет цены.');
         if (fresh.orders.some(order => order.shop === shopId && order.id === values.id.trim())) throw new Error('Такой номер заказа уже используется.');
         const qty = Number(values.qty);
-        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
+        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, shortName: product.shortName, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
       }
       if (modal === 'Заказ') {
         const current = fresh.orders.find(order => order.shop === shopId && order.id === selected.id);
@@ -378,15 +390,19 @@ export default function App() {
       return <article className="order-card" key={`${order.shop}/${order.id}`}>
         <div className="order-card-top">{getPickingControls?.(order)}<button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
           aria-label={['Заказ ' + order.id, order.reference, order.status, ...labels, owner].filter(Boolean).join(', ')}>
-          <strong>{order.id}</strong>{order.reference && <span className="order-reference"> / {order.reference}</span>}
-        </button><time className="secondary-text" dateTime={date} title={inArchive ? 'Дата отгрузки' : 'Дата заказа'}>{!inArchive && 'от '}{dateLabel(date)}</time></div>
-        {order.status === 'Принят' && <div className={'order-needed-date' + (order.neededOn ? '' : ' unspecified')}>
-          <CalendarDays size={15} aria-hidden="true" /><span>Желаемая поставка</span>
-          {order.neededOn ? <time dateTime={order.neededOn}>{dateLabel(order.neededOn)}</time> : <span>Не указана</span>}
-        </div>}
-        <span className="order-warehouse">{order.warehouse ? 'Склад · ' + order.warehouse : 'Склад уточняется'}</span>
+          <strong>{order.id}</strong>{order.reference && <span className="order-reference"> · {order.reference}</span>}
+        </button></div>
+        <dl className="order-deadlines">
+          <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} />
+          <OrderDeadline label="Вывезти до" value={order.shipBy} day={orderDay} due={labels.includes(shippingAlert)} />
+        </dl>
         <OrderContents order={order} />
-        {owner && <span className="order-owner">{owner}</span>}
+        <div className="order-meta">
+          <span>{order.warehouse ? 'Склад ' + order.warehouse : 'Склад уточняется'}</span>
+          {owner && <span>{owner}</span>}
+          {validDate(date) && <time dateTime={date} title={(inArchive ? 'Дата отгрузки ' : 'Дата заказа ') + dateLabel(date)}>
+            {inArchive ? 'Отгружен ' : 'от '}{cardDate(date, orderDay)}</time>}
+        </div>
         <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
         <AlertBadges labels={labels} />
       </article>;
@@ -468,13 +484,14 @@ export default function App() {
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
           <input aria-label={inArchive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'} value={searchText}
-            onChange={event => setSearchText(event.target.value)} placeholder={inArchive ? 'Поиск в архиве отгрузок' : 'Номер, пометка или товар'} />
+            onChange={event => setSearchText(event.target.value)} placeholder={inArchive ? 'Поиск в архиве отгрузок' : 'Номер, пометка, товар, метраж'} />
           {searchText && <button aria-label="Очистить поиск" onClick={() => setSearchText('')}><X size={18} /></button>}</label>
-          <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined} />
+          <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined}
+            sort={sort} onSort={inArchive ? setArchiveSort : setActiveSort} />
         </div>
         {list.active === readyStatus
           ? <ReadyOrders key={JSON.stringify([shopId, user.id])} rows={list.rows} requests={pickingRequests} canCreate={partner}
-              renderCards={orderCards} onOpen={openPicking} />
+              groupByWarehouse={sort === 'recent'} renderCards={orderCards} onOpen={openPicking} />
           : orderCards(list.rows)}
         {!inArchive && <a className="order-archive-link" href={ARCHIVE_HASH}>
           <Archive size={18} aria-hidden="true" />Архив отгрузок<ChevronRight size={16} aria-hidden="true" />

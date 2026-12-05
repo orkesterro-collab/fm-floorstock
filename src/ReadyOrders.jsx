@@ -7,7 +7,7 @@ const orderPlural = new Intl.PluralRules('ru');
 const orderWords = { one: 'заказ', few: 'заказа', many: 'заказов', other: 'заказов' };
 const noSelection = { warehouse: '', ids: [] };
 
-export default function ReadyOrders({ rows, requests, canCreate, renderCards, onOpen }) {
+export default function ReadyOrders({ rows, requests, canCreate, groupByWarehouse = true, renderCards, onOpen }) {
   const [selection, setSelection] = useState(noSelection);
   const groups = new Map();
   for (const order of rows) {
@@ -65,8 +65,8 @@ export default function ReadyOrders({ rows, requests, canCreate, renderCards, on
         <ClipboardList size={17} aria-hidden="true" />Заявки на сборку
       </button>
     </div>
-    {groups.size === 0 && renderCards([])}
-    {Array.from(groups, ([warehouse, orders]) => <section className="ready-warehouse" key={warehouse}>
+    {(!groupByWarehouse || !rows.length) ? renderCards(rows, controls) :
+    Array.from(groups, ([warehouse, orders]) => <section className="ready-warehouse" key={warehouse}>
       <h3><Warehouse size={16} aria-hidden="true" />{warehouse || 'Склад не указан'}</h3>
       {selectedWarehouse && warehouse && selectedWarehouse !== warehouse && <p className="ready-other-warehouse">Для отдельной заявки</p>}
       {renderCards(orders, controls)}
