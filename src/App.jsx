@@ -15,7 +15,7 @@ import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFi
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
-import { orderPrice, quoteDraft } from './order-items';
+import { orderItems, orderPrice, quoteDraft } from './order-items';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
 
@@ -43,9 +43,16 @@ const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.$
 const initials = name => name.split(' ').slice(0, 2).map(part => part[0]).join('');
 const countLabel = (count, forms) => forms[count % 100 >= 11 && count % 100 <= 14 ? 2 : count % 10 === 1 ? 0 : count % 10 >= 2 && count % 10 <= 4 ? 1 : 2];
 const validState = value => value && ['shops', 'people', 'stock', 'orders', 'posts'].every(key => Array.isArray(value[key])) && value.plans && value.feeds && value.people.some(person => person.role === 'director' && person.shop === 'p-101') && value.people.some(person => person.role === 'seller' && person.shop === 'p-101');
-function readState(fallback) {
-  try { const value = JSON.parse(localStorage.getItem(STORAGE_KEY)); return validState(value) ? updateDemoCatalogue(value) : fallback; }
-  catch { return fallback; }
+function readState(fallback, saveHistory = false) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const needsHistory = !stored?.demoOrderHistoryVersion;
+    const state = validState(stored) ? updateDemoCatalogue(stored) : fallback;
+    if (saveHistory && needsHistory && state.demoOrderHistoryVersion) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* Available for this visit. */ }
+    }
+    return state;
+  } catch { return fallback; }
 }
 function initialProfile() {
   if (isLogistHash(window.location.hash)) return { role: 'logist' };
@@ -77,6 +84,11 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
     ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
     ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
   ];
+  const items = orderItems(order);
+  if (admin && items.every(line => Number.isFinite(line.unitCost))) {
+    const totalCost = items.reduce((sum, line) => sum + Math.round(line.qty * Math.round(line.unitCost * 100)), 0) / 100;
+    info.push(['Себестоимость заказа', money(totalCost) + ' BYN']);
+  }
   if (order.inquiryId) info.push(['Основание', 'Запрос № ' + order.inquiryNumber], ['Согласованная поставка', dateLabel(order.deliveryOn)]);
   if (order.prepayment != null) info.push(['Предоплата', money(order.prepayment) + '%']);
   else if (perItemTerms) info.push(['Предоплата', 'По условиям позиций']);
@@ -86,7 +98,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   return <>
     <div className="order-detail-title">
       {order.reference && <div className="order-detail-reference"><small>Номер или пометка партнёра</small><strong>{order.reference}</strong></div>}
-      <OrderContents order={order} detailed />
+      <OrderContents order={order} detailed showCosts={admin} />
       <span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><AlertBadges labels={attentionLabels(order, day)} />
       {order.status === sentStatus && <small className="secondary-text">Ожидает подтверждения Флорстока.</small>}
       {order.status === 'Принят' && <small className="secondary-text">Флорсток подтвердил условия заказа.</small>}
@@ -136,6 +148,11 @@ export default function App() {
   const dialog = useRef(null);
   const titleRef = useRef(null);
   const archiveOrigin = useRef('');
+  useEffect(() => {
+    const initialize = () => setSample(readState(sample, true));
+    if (navigator.locks) navigator.locks.request(STORAGE_KEY, initialize).catch(() => {});
+    else initialize();
+  }, []);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => { const sync = event => { if (event.key === STORAGE_KEY) setSample(readState(demo())); }; window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync); }, []);
   useEffect(() => {

@@ -2,6 +2,8 @@ import { orderItems, referenceLimit } from './order-items';
 import { minskDay } from './inquiries';
 
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 10 });
+const price = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const priceText = value => Number.isFinite(value) ? price.format(value) : '—';
 
 export function OrderNeededDateField(props) {
   return <label className="field order-reference-field">
@@ -18,9 +20,27 @@ export function OrderReferenceField(props) {
   </label>;
 }
 
-export default function OrderContents({ order, detailed = false }) {
+export default function OrderContents({ order, detailed = false, showCosts = false }) {
+  const items = orderItems(order);
+  if (detailed && items.some(line => Number.isFinite(line.unitPrice))) {
+    const costs = showCosts && items.some(line => Number.isFinite(line.unitCost));
+    return <table className="draft-table order-prices" aria-label={'Состав и стоимость заказа ' + order.id}>
+      <caption>Стоимость в BYN</caption>
+      <thead><tr><th scope="col">Кол-во</th>
+        {costs && <th scope="col"><abbr title="Себестоимость за единицу">Себест.</abbr></th>}
+        <th scope="col">Опт</th><th scope="col">Сумма</th></tr></thead>
+      {items.map((line, index) => <tbody key={index}>
+        <tr><th colSpan={costs ? 4 : 3} scope="rowgroup">{line.name}
+          <small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small>
+        </th></tr>
+        <tr><td>{quantity.format(line.qty)} {line.unit || 'м²'}</td>
+          {costs && <td>{priceText(line.unitCost)}</td>}
+          <td>{priceText(line.unitPrice)}</td><td><strong>{priceText(line.amount)}</strong></td></tr>
+      </tbody>)}
+    </table>;
+  }
   return <table className="order-contents" aria-label={'Состав заказа ' + order.id}>
-    <tbody>{orderItems(order).map((line, index) => <tr key={index}>
+    <tbody>{items.map((line, index) => <tr key={index}>
       <th scope="row">{line.name}{detailed && <small>{[line.sku, line.warehouse].filter(Boolean).join(' · ')}</small>}</th>
       <td>{quantity.format(line.qty)} {line.unit || 'м²'}</td>
     </tr>)}</tbody>

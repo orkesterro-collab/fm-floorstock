@@ -4,6 +4,7 @@ import { orderReference, quoteDraft } from './order-items.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
+import { addDemoOrderHistory } from './demo-order-history.js';
 export const categories=['Обучение','Новости','Сертификаты'];
 export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],pickingRequests:[],plans:{},posts:[],feeds:{}});
@@ -13,13 +14,15 @@ export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2}
 const demoProducts=[['EV-101','Дуб Вирдия светлый','Ламинат',248.6,67],['PP-208','Дуб натуральный','Паркет',146.5,108],['AF-304','Дуб Лаунж','Винил',92,79],['EV-115','Дуб дымчатый','Ламинат',318,68],['PP-220','Дуб жемчужный','Паркет',86.5,110],['AF-312','Травертин светлый','Винил',116,76]];
 const soldExamples=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
 const demoOrderAmounts=[...soldExamples,3250,2400,4260,1860];
+const demoOrderQuantities=[55,50,56,96,28,64,80,35,25,50,20,60,30];
+const demoUnitCosts={'EV-101':46.40,'PP-208':82.30,'AF-304':57.50,'EV-115':48.20,'PP-220':85.70,'AF-312':59.10};
 const demoWarehouseAt = index => index % 3 === 0 ? 'СРП' : 'Матусевича';
 const exampleLeadDays = new Map([['ФС-2410', 14], ['ФС-2411', 18], ['ФС-2413', 21]]);
 
 function addReadyExamples(state, date) {
  const examples = [
-  { id:'ФС-2398', warehouse:'Матусевича', sku:'EV-115', name:'Дуб дымчатый', qty:18.36, amount:1248.48 },
-  { id:'ФС-2399', warehouse:'СРП', sku:'AF-304', name:'Дуб Лаунж', qty:24.3, amount:1919.7 },
+  { id:'ФС-2398', warehouse:'Матусевича', sku:'EV-115', name:'Дуб дымчатый', qty:18.36, unit:'м²', unitCost:48.20, unitPrice:68, amount:1248.48 },
+  { id:'ФС-2399', warehouse:'СРП', sku:'AF-304', name:'Дуб Лаунж', qty:24.3, unit:'м²', unitCost:57.50, unitPrice:79, amount:1919.7 },
  ];
  for (const example of examples) {
   if (!state.orders.some(order => order.id === example.id && order.shop === 'p-101')) {
@@ -41,6 +44,20 @@ function migratePickingExamples(state) {
   exampleDate = order.date;
  }
  if (exampleDate && state.people.some(user => user.shop === 'p-101' && user.id === 'boss')) addReadyExamples(state, exampleDate);
+}
+
+function isOriginalMixedExample(order) {
+ if (!order.items) return !Object.hasOwn(order, 'reference');
+ if (order.reference !== '341' || order.items.length !== 4) return false;
+ const oldLines = [
+  [order.sku, order.name, 31.2, 'м²'], ['KL-02', 'Клей для винила', 2, 'вед.'],
+  ['PL-80', 'Плинтус белый 80 мм', 6, 'шт.'], ['PR-01', 'Профиль стыковочный', 1, 'шт.'],
+ ];
+ return oldLines.every(([sku, name, qty, unit], i) => {
+  const line = order.items[i];
+  return line && Object.keys(line).length === 4 && line.sku === sku &&
+   line.name === name && line.qty === qty && line.unit === unit;
+ });
 }
 
 export function updateDemoCatalogue(state) {
@@ -102,17 +119,20 @@ export function updateDemoCatalogue(state) {
    order.paidAmount = example.paidAmount;
    if (order.id === 'ФС-2412') order.shipBy = order.date;
   }
-  if (order?.id === 'ФС-2412' && order.name === 'Травертин светлый' &&
-    !order.items && !Object.hasOwn(order, 'reference') && !order.notes?.length) {
+  if (order?.id === 'ФС-2412' && order.name === 'Травертин светлый' && !order.notes?.length &&
+    !order.draftToken && !order.inquiryId && isOriginalMixedExample(order)) {
    order.reference = '341';
    order.items = [
-    {sku:order.sku, name:order.name, qty:31.2, unit:'м²'},
-    {sku:'KL-02', name:'Клей для винила', qty:2, unit:'вед.'},
-    {sku:'PL-80', name:'Плинтус белый 80 мм', qty:6, unit:'шт.'},
-    {sku:'PR-01', name:'Профиль стыковочный', qty:1, unit:'шт.'},
-   ];
+    [order.sku, order.name, 31.2, 'м²', 79.20, 109],
+    ['KL-02', 'Клей для винила', 24, 'кг', 15.80, 21],
+    ['PL-80', 'Плинтус белый 80 мм', 14.4, 'пог. м', 14.90, 21.50],
+    ['PR-01', 'Профиль стыковочный', 1, 'шт.', 32.40, 45.60],
+   ].map(([sku, name, qty, unit, unitCost, unitPrice]) => ({
+    sku, name, qty, unit, unitCost, unitPrice, amount:Math.round(qty * Math.round(unitPrice * 100)) / 100,
+   }));
   }
  }
+ addDemoOrderHistory(state, minskDay(), demoDispatchWarehouses);
  return state;
 }
 export function demo(){
@@ -129,7 +149,8 @@ export function demo(){
   const x=s.stock[i%demoProducts.length],date=m+'-'+String(Math.min(today,1+Math.round(i*(today-1)/12))).padStart(2,'0');
   const shipped=i<soldExamples.length;
   return {id:'ФС-'+(2401+i),shop:'p-101',seller:recentOwners[i-soldExamples.length] ?? (i%3?'alex':'lena'),
-   warehouse:demoWarehouseAt(i),sku:x.sku,name:x.name,qty:Math.round(amount/x.price*100)/100,amount,
+   warehouse:demoWarehouseAt(i),sku:x.sku,name:x.name,qty:demoOrderQuantities[i],unit:'м²',amount,
+   unitPrice:Math.round(amount / demoOrderQuantities[i] * 100) / 100,unitCost:demoUnitCosts[x.sku],
    status:shipped?'Отгружен':recentStages[i-soldExamples.length],date,saleDate:shipped?date:'',revision:1};
  });
  addReadyExamples(s, minskDay());
@@ -145,7 +166,12 @@ export function visible(s,user){
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
  const pickingRequests=(s.pickingRequests ?? []).filter(request=>admin||request.shop===shop);
  return {...s,inquiries,pickingRequests,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
- orders:s.orders.filter(x=>admin||x.shop===shop),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
+ orders:admin ? [...s.orders] : s.orders.filter(x=>x.shop===shop).map(partnerOrder),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
+}
+function partnerOrder(order) {
+ const {unitCost, ...view} = order;
+ if (view.items) view.items = view.items.map(({unitCost, ...item}) => item);
+ return view;
 }
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
 const word=(v,n=160)=>{check(typeof v==='string'&&v.trim()&&v.trim().length<=n,'Проверьте текстовые поля');return v.trim()};

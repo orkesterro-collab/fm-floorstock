@@ -147,6 +147,9 @@
 .order-contents th { text-align: left; overflow-wrap: anywhere; font-weight: 550; }
 .order-contents td { width: 1%; padding-left: 9px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
 .order-contents small, .order-detail-reference small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.order-prices { margin-block: 6px 12px; }
+.order-prices th[scope="rowgroup"] { text-align: left; font-size: .9375rem; padding-top: 9px; }
+.order-prices th[scope="rowgroup"] small { font-size: .75rem; font-weight: 400; }
 .order-detail-reference strong { overflow-wrap: anywhere; }
 .order-reference-field > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 9px; }
 .order-reference-field small { font-size: .75rem; color: var(--muted); font-weight: 400; }
