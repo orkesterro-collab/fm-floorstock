@@ -14,6 +14,7 @@ const demoProducts=[['EV-101','Дуб Вирдия светлый','Ламина
 const soldExamples=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
 const demoOrderAmounts=[...soldExamples,3250,2400,4260,1860];
 const demoWarehouseAt = index => index % 3 === 0 ? 'СРП' : 'Матусевича';
+const exampleLeadDays = new Map([['ФС-2410', 14], ['ФС-2411', 18], ['ФС-2413', 21]]);
 
 function addReadyExamples(state, date) {
  const examples = [
@@ -45,7 +46,26 @@ function migratePickingExamples(state) {
 export function updateDemoCatalogue(state) {
  migratePickingExamples(state);
  for (const shop of state.shops) shop.conditions = getDemoPartnerConditions(shop.id);
- for (const order of state.orders) order.status = normalizeOrderStage(order.status);
+ const inquiries = new Map((state.inquiries ?? []).map(row => [row.id, row]));
+ for (const order of state.orders) {
+  order.status = normalizeOrderStage(order.status);
+  if (Object.hasOwn(order, 'neededOn')) continue;
+  if (order.inquiryId) {
+   const inquiry = inquiries.get(order.inquiryId);
+   if (inquiry && inquiry.shop === order.shop && inquiry.orderId === order.id && validDate(inquiry.neededOn)) order.neededOn = inquiry.neededOn;
+   continue;
+  }
+  // Only the original sample orders get illustrative dates when opening an older cabinet.
+  const leadDays = exampleLeadDays.get(order.id);
+  if (!leadDays || order.shop !== 'p-101' || order.revision !== 1 || order.draftToken || order.items || !validDate(order.date)) continue;
+  const index = Number(order.id.slice(3)) - 2401;
+  const [sku, name] = demoProducts[index % demoProducts.length];
+  if (order.sku === sku && order.name === name && order.amount === demoOrderAmounts[index]) {
+   const target = new Date(order.date + 'T12:00:00Z');
+   target.setUTCDate(target.getUTCDate() + leadDays);
+   order.neededOn = target.toISOString().slice(0, 10);
+  }
+ }
  const legacy = state.stock.find(item => item.source === '1С УТ · Минск' && item.sku === 'EV-101' && item.name === 'Дуб Вирдия светлый');
  if (legacy) Object.assign(legacy, {sku:'3456', name:'Spc Floor Granit Дуб мироока', type:'SPC'});
  // Illustrative terms for the built-in demo catalogue, including saved demo sessions.
@@ -150,6 +170,9 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
  if (previous) return previous;
  check(Array.isArray(draft.rows) && draft.rows.length, 'Добавьте позиции в заказ.');
  const reference = orderReference(draft.reference);
+ const neededOn = draft.neededOn ?? '';
+ const date = minskDay(now);
+ check(neededOn === '' || (validDate(neededOn) && neededOn >= date), 'Выберите сегодняшнюю или будущую дату желаемой поставки.');
  const stock = state.stock.map(product => ({ ...product, ...catalogue?.get(product.sku) }));
  const { lines, total } = quoteDraft(draft.rows, stock);
  const items = lines.map(({row, product, price, cents}, index) => {
@@ -174,7 +197,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   items.every(item => item.warehouse === chosenWarehouse && item.source === '1С УТ · Минск') ? chosenWarehouse : '';
  const order = {
   id:'ФС-' + (last + 1), shop, seller:staff ? '' : user.id, createdBy:user.id, draftToken:token,
-  reference, items, warehouse, amount:total, paidAmount:0, status:sentStatus, date:minskDay(now), saleDate:'', revision:1,
+  reference, neededOn, items, warehouse, amount:total, paidAmount:0, status:sentStatus, date, saleDate:'', revision:1,
   ...initialOrderComment(draft.orderComment, staff ? user : author, now),
  };
  state.orders.push(order);
@@ -242,6 +265,10 @@ export function apply(s,u,a){
  if(o.shipBy!==undefined) {
   check(o.shipBy===''||validDate(o.shipBy),'Проверьте срок отгрузки');
   row.shipBy=o.shipBy;
+ }
+ if(o.neededOn!==undefined) {
+  check(o.neededOn===null || o.neededOn==='' || validDate(o.neededOn), 'Проверьте желаемую дату поставки.');
+  row.neededOn=o.neededOn ?? '';
  }
  if(idx<0)s.orders.push(row);else s.orders[idx]=row;return}
  throw Error('Неизвестное действие')

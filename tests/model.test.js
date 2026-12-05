@@ -306,17 +306,53 @@ test('priority keys reflect the named employee, company and search before the st
  assert.equal(mine.length, 1);
  const [payment, shipping] = orderAlerts;
  const all = orderFilterView(company, '', 'Выслан', day);
+ assert.equal(all.readyCount, 1);
  assert.deepEqual(all.alertCounts, {[payment]:1,[shipping]:1});
  assert.deepEqual(all.rows.map(row => row.id), ['ФС-3']);
  const scoped = orderFilterView(mine, '', shipping, day);
+ assert.equal(scoped.readyCount, 0);
  assert.equal(scoped.active, '');
  assert.deepEqual(scoped.alertCounts, {[payment]:1,[shipping]:0});
  assert.equal(scoped.rows.length, 1);
  const found = orderFilterView(company, '  ЯСЕНЬ  ', payment, day);
+ assert.equal(found.readyCount, 1);
+ assert.equal(orderFilterView(company, 'Бук', '', day).readyCount, 0);
  assert.deepEqual(found.alertCounts, {[payment]:0,[shipping]:1});
  assert.equal(found.active, '');
  assert.deepEqual(found.rows.map(row => row.id), ['ФС-2']);
  assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0});
+});
+
+test('the requested supply date survives checkout, confirmation and subsequent updates independently of shipping deadlines', () => {
+ const state = fixture(), now = new Date('2026-12-01T21:00:00Z');
+ const product = {sku:'A', name:'Дуб', source:'Склад', qty:10, price:7};
+ state.stock = [product];
+ const cart = {token:'with-date', rows:[{...product, warehouse:'Склад', qty:2}], neededOn:'2026-12-20'};
+ const submit = changes => placeDraftOrder(state, seller, 'a', {...cart, ...changes}, undefined, now);
+ assert.throws(() => submit({neededOn:'2026-12-01'}), /желаемой поставки/);
+ assert.throws(() => submit({neededOn:'2026-12-32'}), /желаемой поставки/);
+ assert.equal(state.orders.length, 0);
+ const placed = submit({});
+ assert.equal(placed.date, '2026-12-02');
+ assert.equal(placed.neededOn, cart.neededOn);
+ apply(state, admin, {type:'order', order:{...placed, neededOn:undefined, status:'Принят', shipBy:'2026-12-15', revision:2}});
+ assert.equal(state.orders[0].neededOn, cart.neededOn);
+ assert.equal(state.orders[0].shipBy, '2026-12-15');
+ assert.equal(submit({neededOn:'2026-12-21'}).neededOn, cart.neededOn);
+ assert.equal(submit({token:'no-date', neededOn:undefined}).neededOn, '');
+ const imported = order({id:'import', neededOn:'2026-11-16'});
+ apply(state, admin, {type:'order', order:imported});
+ assert.equal(state.orders.at(-1).neededOn, '2026-11-16');
+});
+
+test('legacy orders recover only the partner date from their own linked inquiry', () => {
+ const state = fixture();
+ const linked = order({id:'old', status:'Принят', inquiryId:'request', deliveryOn:'2026-12-24', shipBy:'2026-12-26'});
+ state.inquiries = [{id:'request', orderId:'old', shop:'a', neededOn:'2026-12-31'}];
+ state.orders = [linked, {...linked, shop:'b'}, {...linked, id:'other'}, {...linked, inquiryId:'missing'}, {...linked, neededOn:''}];
+ updateDemoCatalogue(state);
+ assert.deepEqual(state.orders.map(row => row.neededOn), ['2026-12-31',undefined,undefined,undefined,'']);
+ assert.equal(linked.deliveryOn, '2026-12-24');
 });
 
 test('the shipment archive uses the shipment date and rolls over at Minsk New Year', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, X, Plus, Search, Truck, Check, Info, FileText, MessageSquare } from 'lucide-react';
+import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, X, Plus, Search, Truck, Check, Info, FileText, MessageSquare, Archive, ArrowLeft } from 'lucide-react';
 import { demo, demoId, demoDispatchWarehouses, updateDemoCatalogue, visible, apply, placeDraftOrder, period, monthLabel, money, totals, categories } from './model';
 import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
@@ -13,7 +13,7 @@ import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } 
 import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
-import OrderContents, { OrderReferenceField } from './OrderContents';
+import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderPrice, quoteDraft } from './order-items';
 import { Chart } from './chart';
@@ -72,6 +72,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
   const info = [
     ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
+    ...(order.neededOn || order.status === 'Принят' ? [['Желаемая дата поставки', order.neededOn ? dateLabel(order.neededOn) : 'Не указана']] : []),
     ['Склад отгрузки', order.warehouse || 'Уточняется'],
     ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
     ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
@@ -134,6 +135,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const dialog = useRef(null);
   const titleRef = useRef(null);
+  const archiveOrigin = useRef('');
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => { const sync = event => { if (event.key === STORAGE_KEY) setSample(readState(demo())); }; window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync); }, []);
   useEffect(() => {
@@ -204,15 +206,19 @@ export default function App() {
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
 
+  function focusPageTitle() {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  }
   function go(nextPage, { nextRole = role, orderStage = '' } = {}) {
     setPickingPanel(null);
+    archiveOrigin.current = '';
     const requestsHash = nextRole === 'logist' ? 'logist' : 'requests';
     const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash, [INQUIRY_EXAMPLE]: requestsHash + '/example', 'Обучение': 'training', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     if (nextPage === 'Обучение') setMaterialKind('Обучение');
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+    focusPageTitle();
   }
   function selectOrderFilter(stage) {
     setFilter(stage);
@@ -232,7 +238,15 @@ export default function App() {
       return;
     }
     setModal(null); setDraftPanel(null); setInquiryPanel(null);
-    if (hash === ARCHIVE_HASH) go('Заказы', { orderStage: shippedStatus });
+    setPickingPanel(null);
+    if (ordersPage && hash === ARCHIVE_HASH) {
+      archiveOrigin.current = list.active;
+      setFilter(shippedStatus);
+      focusPageTitle();
+    } else if (ordersPage && inArchive && hash === orderHash(archiveOrigin.current)) {
+      setFilter(archiveOrigin.current);
+      focusPageTitle();
+    } else if (hash === ARCHIVE_HASH) go('Заказы', { orderStage: shippedStatus });
     else if (hash === READY_HASH) go('Заказы', { orderStage: readyStatus });
     else go(HASH_PAGES[hash] || 'Обзор');
   });
@@ -301,7 +315,7 @@ export default function App() {
         if (!product) throw new Error('У выбранного покрытия нет цены.');
         if (fresh.orders.some(order => order.shop === shopId && order.id === values.id.trim())) throw new Error('Такой номер заказа уже используется.');
         const qty = Number(values.qty);
-        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
+        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
       }
       if (modal === 'Заказ') {
         const current = fresh.orders.find(order => order.shop === shopId && order.id === selected.id);
@@ -348,7 +362,11 @@ export default function App() {
         <div className="order-card-top">{getPickingControls?.(order)}<button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
           aria-label={['Заказ ' + order.id, order.reference, order.status, ...labels, owner].filter(Boolean).join(', ')}>
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> / {order.reference}</span>}
-        </button><time className="secondary-text" dateTime={date} title={inArchive ? 'Дата отгрузки' : 'Дата заказа'}>{dateLabel(date)}</time></div>
+        </button><time className="secondary-text" dateTime={date} title={inArchive ? 'Дата отгрузки' : 'Дата заказа'}>{!inArchive && 'от '}{dateLabel(date)}</time></div>
+        {order.status === 'Принят' && <div className={'order-needed-date' + (order.neededOn ? '' : ' unspecified')}>
+          <CalendarDays size={15} aria-hidden="true" /><span>Желаемая поставка</span>
+          {order.neededOn ? <time dateTime={order.neededOn}>{dateLabel(order.neededOn)}</time> : <span>Не указана</span>}
+        </div>}
         <span className="order-warehouse">{order.warehouse ? 'Склад · ' + order.warehouse : 'Склад уточняется'}</span>
         <OrderContents order={order} />
         {owner && <span className="order-owner">{owner}</span>}
@@ -381,7 +399,7 @@ export default function App() {
       </button>}
     </header>
     <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
-      {(page === 'Обзор' || ordersPage) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
+      {(page === 'Обзор' || (ordersPage && !inArchive)) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
       {(page === CONDITIONS_PAGE || accountPages.includes(page)) && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {(page === 'Запросы' || examplePage) && <div className="page-heading inquiry-heading">
@@ -426,6 +444,10 @@ export default function App() {
         onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
       {examplePage && <InquiryExample />}
       {ordersPage && <>
+        {inArchive && <div className="order-archive-heading">
+          <a className="archive-back" href={orderHash(archiveOrigin.current)}><ArrowLeft size={16} aria-hidden="true" />К заказам</a>
+          <h1 ref={titleRef} tabIndex={-1}>Архив отгрузок</h1>
+        </div>}
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
           <input aria-label={inArchive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'} value={searchText}
@@ -437,6 +459,9 @@ export default function App() {
           ? <ReadyOrders key={JSON.stringify([shopId, user.id])} rows={list.rows} requests={pickingRequests} canCreate={partner}
               renderCards={orderCards} onOpen={openPicking} />
           : orderCards(list.rows)}
+        {!inArchive && <a className="order-archive-link" href={ARCHIVE_HASH}>
+          <Archive size={18} aria-hidden="true" />Архив отгрузок<ChevronRight size={16} aria-hidden="true" />
+        </a>}
         <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />
       </>}
       {page === 'Планы продаж' && <>
@@ -512,6 +537,7 @@ export default function App() {
                 {modal === 'Новый заказ' && <>
                   <Field label="Номер заказа"><input name="id" maxLength={160} defaultValue={`ФС-${Date.now().toString().slice(-7)}`} required /></Field>
                   <OrderReferenceField />
+                  <OrderNeededDateField />
                   <Field label="Товар"><Select name="sku" required>{productOptions.map(product => <option key={product.sku} value={product.sku}>
                     {product.name} · {money(orderPrice(product))} BYN/{product.unit || 'м²'}
                   </option>)}</Select></Field>

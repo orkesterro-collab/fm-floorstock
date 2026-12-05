@@ -5,7 +5,7 @@ import { stockForDisplay } from './stock-view';
 import { packQuantity, fromSaleUnits, fulfillment } from './pack-quantity';
 import { demoId } from './model';
 import { exampleDraft, quoteDraft, sameProduct } from './order-items';
-import { OrderReferenceField } from './OrderContents';
+import { OrderNeededDateField, OrderReferenceField } from './OrderContents';
 import { OrderCommentField } from './OrderNotes';
 import './order-draft.css';
 
@@ -31,10 +31,11 @@ function readDraft(raw) {
     && typeof row.source === 'string' && typeof row.warehouse === 'string'
     && typeof row.name === 'string' && Number.isFinite(row.qty) && row.qty > 0)
     || typeof value.reference !== 'string' || typeof value.token !== 'string'
-    || (value.orderComment !== undefined && typeof value.orderComment !== 'string')) {
+    || (value.orderComment !== undefined && typeof value.orderComment !== 'string')
+    || (value.neededOn !== undefined && typeof value.neededOn !== 'string')) {
     throw new Error('Не удалось прочитать сохранённый заказ.');
   }
-  return { orderComment: '', ...value };
+  return { orderComment: '', neededOn: '', ...value };
 }
 
 export function useOrderDraft(userId, shopId) {
@@ -43,7 +44,7 @@ export function useOrderDraft(userId, shopId) {
     try { return localStorage.getItem(key); } catch { return null; }
   });
   const saved = useMemo(() => {
-    try { return readDraft(raw); } catch { return { rows: [], reference: '', orderComment: '', token: '' }; }
+    try { return readDraft(raw); } catch { return { rows: [], reference: '', orderComment: '', neededOn: '', token: '' }; }
   }, [raw]);
 
   function lock(operation) {
@@ -92,10 +93,10 @@ export function useOrderDraft(userId, shopId) {
     });
   }
 
-  function checkout({ reference, orderComment }, place) {
+  function checkout({ reference, orderComment, neededOn }, place) {
     return lock(async () => {
       const current = readDraft(localStorage.getItem(key));
-      if (!current.rows.length || current.reference !== reference || current.orderComment !== orderComment
+      if (!current.rows.length || current.reference !== reference || current.orderComment !== orderComment || current.neededOn !== neededOn
         || JSON.stringify(current.rows) !== JSON.stringify(saved.rows)) {
         throw new Error('Корзина изменилась. Проверьте её перед отправкой.');
       }
@@ -109,8 +110,9 @@ export function useOrderDraft(userId, shopId) {
     });
   }
 
-  return { draft: saved.rows, reference: saved.reference, orderComment: saved.orderComment, save, remove, loadExample, checkout,
+  return { draft: saved.rows, reference: saved.reference, orderComment: saved.orderComment, neededOn: saved.neededOn, save, remove, loadExample, checkout,
     saveReference: reference => change(current => ({ ...current, reference })),
+    saveNeededOn: neededOn => change(current => ({ ...current, neededOn })),
     saveComment: orderComment => change(current => ({ ...current, orderComment })) };
 }
 
@@ -290,12 +292,13 @@ function useDraftText(stored, persist, setError) {
   return { value: typed ?? stored, onChange };
 }
 
-function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, saveReference, orderComment, saveComment, loadExample, onSubmit }) {
+function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, saveReference, orderComment, saveComment, neededOn, saveNeededOn, loadExample, onSubmit }) {
   const ref = useRef(null);
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState('');
   const referenceInput = useDraftText(reference, saveReference, setError);
   const commentInput = useDraftText(orderComment, saveComment, setError);
+  const dateInput = useDraftText(neededOn, saveNeededOn, setError);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const examples = draft.length ? [] : exampleDraft(stock);
@@ -316,7 +319,7 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
     if (sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
-    try { await onSubmit({ reference: referenceInput.value, orderComment: commentInput.value }); }
+    try { await onSubmit({ reference: referenceInput.value, orderComment: commentInput.value, neededOn: dateInput.value }); }
     catch (failure) { setError(failure.message); }
     finally { sendingRef.current = false; setSending(false); }
   }
@@ -338,6 +341,8 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
         }}>Добавить пример на 4 позиции</button>}</div>}
       {draft.length > 0 && <fieldset className="draft-checkout" disabled={sending}>
         <OrderReferenceField {...referenceInput} />
+        <OrderNeededDateField value={dateInput.value} onInput={dateInput.onChange}
+          onBlur={event => { if (event.target.value !== dateInput.value) dateInput.onChange(event); }} />
         <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />
         <OrderCommentField {...commentInput} />
         <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>

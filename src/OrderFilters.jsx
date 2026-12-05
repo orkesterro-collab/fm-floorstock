@@ -1,20 +1,19 @@
 import { useState } from 'react';
 import { AlarmClock, ClipboardCheck, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
-import { orderAlerts, orderStages, paymentAlert, sentStatus, shippedStatus, shippingAlert } from './order-status';
+import { openStages, orderAlerts, orderStages, paymentAlert, readyStatus, sentStatus, shippedStatus, shippingAlert } from './order-status';
 
 const symbols = {
   [paymentAlert]: [CreditCard, 'До полной предоплаты осталась сумма к внесению.'],
   [shippingAlert]: [AlarmClock, 'Наступил указанный в заказе срок отгрузки.'],
   '': [List, 'Заказы до отгрузки. Поиск по номеру, пометке, товару или артикулу.'],
   [sentStatus]: [Send, 'Заказ отправлен и ждёт подтверждения Флорстока.'],
-  'Принят': [ClipboardCheck, 'Флорсток подтвердил условия заказа.'],
-  'Готов к выдаче': [PackageCheck, 'Можно выбрать заказы одного склада и отправить заявку на сборку к дате отгрузки.'],
-  [shippedStatus]: [Truck, 'Заказы, отгруженные в текущем календарном году. В архиве свой поиск.'],
+  'Принят': [ClipboardCheck, 'Флорсток принял заказ. В карточке видна желаемая дата поставки партнёра.'],
+  [readyStatus]: [PackageCheck, 'Можно выбрать заказы одного склада и отправить заявку на сборку к дате отгрузки.'],
+  [shippedStatus]: [Truck, 'Под списком заказов открывается архив отгрузок за текущий год со своим поиском.'],
 };
 
-function filterLabel(status) {
-  return status === shippedStatus ? 'Архив отгрузок' : status || 'Текущие заказы';
-}
+const filterTitles = { '': 'Все заказы', [sentStatus]: 'Ждут подтверждения', 'Принят': 'В работе', [readyStatus]: 'Можно отгружать', [shippedStatus]: 'Архив отгрузок' };
+const filterLabel = status => filterTitles[status] || status;
 
 export function OrderSymbol({ status, size = 16 }) {
   const Icon = symbols[status]?.[0];
@@ -47,19 +46,24 @@ export function useOrderScope(user) {
 
 export default function OrderFilters({ view, onSelect, onlyMine, onMineChange }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
-  const keys = [...orderAlerts.filter(label => view.alertCounts[label] > 0), '', ...orderStages];
+  const keys = [...orderAlerts.filter(label => view.alertCounts[label] > 0), '', ...openStages];
+  const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
+  const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год' : view.active ? filterLabel(view.active) : scope;
   return <div className="order-keys" role="group" aria-label="Фильтры заказов">
-    <div className="order-key-bank" role="group" aria-label="Этапы и отметки заказа">
+    {!view.archiveYear && <div className="order-key-bank" role="group" aria-label="Этапы и отметки заказа">
       {keys.map(status => <button key={status} type="button"
-        className={'order-key' + (orderAlerts.includes(status) ? ' urgent-key' : '')}
-        aria-label={filterLabel(status)} title={filterLabel(status)}
+        className={'order-key' + (orderAlerts.includes(status) ? ' urgent-key' : status === readyStatus ? ' ready-key' : '')}
+        aria-label={status === readyStatus ? filterLabel(status) + ' · ' + view.readyCount : filterLabel(status)} title={filterLabel(status)}
         aria-pressed={view.active === status} onClick={() => toggle(status)}>
-        <OrderSymbol status={status} size={22} />
+        {status === readyStatus ? <>
+          <span className="ready-key-total"><OrderSymbol status={status} size={24} /><b>{view.readyCount}</b></span>
+          <span className="ready-key-label">{filterLabel(status)}</span>
+        </> : <OrderSymbol status={status} size={22} />}
         {view.alertCounts[status] > 0 && <b aria-hidden="true">{view.alertCounts[status] > 99 ? '99+' : view.alertCounts[status]}</b>}
       </button>)}
-    </div>
-    <div className={'order-list-scope' + (onMineChange ? ' with-mine' : '')}>
-      <span role="status" aria-atomic="true">{view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год' : view.active || (onlyMine ? 'Мои заказы' : 'Заказы компании')}{' · '}{view.rows.length}</span>
+    </div>}
+    <div className="order-list-scope">
+      <span role="status" aria-atomic="true">{heading}{' · '}{view.rows.length}</span>
       {onMineChange && <label className="order-mine"><span>Только мои</span>
         <input type="checkbox" checked={onlyMine} onChange={event => onMineChange(event.target.checked)} />
       </label>}

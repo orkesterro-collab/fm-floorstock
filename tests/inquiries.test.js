@@ -134,6 +134,7 @@ test('confirmed quantity, date, source and promo price carry through one idempot
   assert.equal(order.paidAmount, 0);
   assert.ok(!order.shipBy);
   assert.equal(order.qty, 42);
+  assert.equal(order.neededOn, '2026-12-10');
   assert.equal(order.deliveryOn, '2026-12-12');
   assert.equal(order.source, ask.source);
   assert.equal(order.unit, 'шт.');

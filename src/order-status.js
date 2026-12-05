@@ -2,7 +2,8 @@ import { orderItems } from './order-items.js';
 
 export const sentStatus = 'Выслан';
 export const shippedStatus = 'Отгружен';
-const openStages = [sentStatus, 'Принят', 'Готов к выдаче'];
+export const readyStatus = 'Готов к выдаче';
+export const openStages = [sentStatus, 'Принят', readyStatus];
 export const orderStages = [...openStages, shippedStatus];
 export const paymentAlert = 'Требует оплаты';
 export const shippingAlert = 'Требует отгрузки';
@@ -69,5 +70,6 @@ export function orderFilterView(orders, currentQuery, selected, day, archiveQuer
     return { active: shippedStatus, archiveYear: year, alertCounts, rows };
   }
   const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
-  return { active, alertCounts, rows: found.filter(order => matchesOrderFilter(order, active, day)) };
+  return { active, alertCounts, readyCount: found.filter(order => order.status === readyStatus).length,
+    rows: found.filter(order => matchesOrderFilter(order, active, day)) };
 }

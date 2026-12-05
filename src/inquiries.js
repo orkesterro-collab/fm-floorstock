@@ -146,7 +146,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,
     status: sentStatus, date: today, saleDate: '', revision: 1,
-    inquiryId: row.id, inquiryNumber: row.number, deliveryOn,
+    inquiryId: row.id, inquiryNumber: row.number, neededOn: row.neededOn || '', deliveryOn,
   });
   row.orderId = id;
   row.revision++;

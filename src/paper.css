@@ -101,15 +101,24 @@
 .order-key.urgent-key[aria-pressed=true] { color: #fff; background: #a1232c; }
 .urgent-key svg { transform: translate(-2px, 2px); }
 .urgent-key b { position: absolute; right: 3px; top: 2px; line-height: 1; font-size: .625rem; font-variant-numeric: tabular-nums; }
-.order-list-scope { display: grid; align-items: center; min-height: 38px; }
-.order-list-scope.with-mine { grid-template-columns: 5.75rem minmax(0, 1fr) 5.75rem; gap: 3px; }
-.order-list-scope [role="status"] { text-align: center; color: var(--ink); font-size: 1rem; font-weight: 650; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
-.order-list-scope.with-mine [role="status"] { grid-column: 2; }
-.order-mine { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 38px; color: #393939; font-size: .8125rem; cursor: pointer; }
-@media (max-width: 359px) {
-  .order-list-scope.with-mine { grid-template-columns: 5.35rem minmax(0, 1fr) 5.35rem; gap: 2px; }
+.order-key.ready-key {
+  flex: 2.3 1 0; min-width: min(102px, 37%); max-width: 138px; min-height: 52px;
+  align-content: center; gap: 2px; padding: 3px 4px; background: #e9f1eb; color: #254b34;
 }
+.order-key.ready-key[aria-pressed=true] { color: #fff; background: #31563e; }
+.ready-key-total { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.ready-key-total svg { width: 24px; height: 24px; }
+.ready-key-total b { font-size: .95rem; font-variant-numeric: tabular-nums; line-height: 1; }
+.ready-key-label { font-size: .75rem; font-weight: 650; line-height: 1.1; text-wrap: balance; }
+.order-list-scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.order-list-scope [role="status"] { color: var(--ink); font-size: 1rem; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+.order-mine { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 40px; color: #393939; font-size: .8125rem; white-space: nowrap; cursor: pointer; }
 .order-mine input { width: 18px; height: 18px; margin: 0; accent-color: #393939; cursor: pointer; }
+.order-archive-link, .archive-back { display: flex; align-items: center; gap: 8px; min-height: 44px; color: #4d4d4d; text-decoration: none; font-size: .875rem; font-weight: 550; }
+.order-archive-link { margin-top: 16px; border-top: 1px solid var(--line); }
+.order-archive-link svg:last-child { margin-left: auto; }
+.archive-back { width: fit-content; }
+.order-archive-heading { margin-bottom: 12px; }
 .status.order-stage, .status.order-alert { gap: 5px; }
 .status.order-stage svg, .status.order-alert svg { flex: none; }
 .sheet-content.order-legend { gap: 0; padding-top: 4px; }
@@ -127,6 +136,10 @@
 .order-card-open:focus-visible { outline: none; }
 .order-card-open:focus-visible::after { outline: 2px solid #444; outline-offset: 2px; }
 .order-card-top time { white-space: nowrap; font-size: .75rem; }
+.order-needed-date { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin: 7px 0 4px; color: #363636; font-size: .875rem; }
+.order-needed-date time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.order-needed-date.unspecified { color: var(--muted); font-size: .8125rem; }
+.order-needed-date.unspecified > span:last-child { font-style: italic; }
 .order-reference { color: #555; }
 .order-contents { width: 100%; margin: 6px 0; border-collapse: collapse; font-size: .9375rem; line-height: 1.25; }
 .order-contents tr + tr { border-top: 1px solid #eee; }
@@ -153,7 +166,7 @@
 .order-card > .order-alerts { margin-top: 8px; }
 .status.order-alert { color: #a1232c; background: #fff0f0; }
 .order-terms-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.field input[name=shipBy] { appearance: none; min-width: 0; text-align: left; }
+.field input[name=shipBy], .field input[name=neededOn] { appearance: none; min-width: 0; text-align: left; }
 .bottom-nav { padding-block: 2px calc(3px + env(safe-area-inset-bottom)); }
 .bottom-nav > button { min-height: 44px; gap: 1px; }
 .nav-count.unread-count {

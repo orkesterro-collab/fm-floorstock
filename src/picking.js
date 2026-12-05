@@ -1,8 +1,8 @@
 import { minskDay } from './inquiries.js';
 import { commentText } from './order-comments.js';
-import { validDate } from './order-status.js';
+import { readyStatus, validDate } from './order-status.js';
 
-export const readyStatus = 'Готов к выдаче';
+export { readyStatus };
 const minskHour = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', hourCycle: 'h23' });
 const statusLabels = {
   sent: 'Отправлена операторам',

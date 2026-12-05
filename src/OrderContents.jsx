@@ -1,6 +1,14 @@
 import { orderItems, referenceLimit } from './order-items';
+import { minskDay } from './inquiries';
 
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 10 });
+
+export function OrderNeededDateField(props) {
+  return <label className="field order-reference-field">
+    <span>Желаемая дата поставки <small>необязательно</small></span>
+    <input type="date" name="neededOn" min={minskDay()} {...props} />
+  </label>;
+}
 
 export function OrderReferenceField(props) {
   return <label className="field order-reference-field">
