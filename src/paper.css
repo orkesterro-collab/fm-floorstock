@@ -116,6 +116,10 @@
 .urgent-key svg { flex: none; }
 .urgent-key b { font-size: .75rem; font-variant-numeric: tabular-nums; }
 .urgent-key[aria-pressed=true] { color: #fff; background: #922c35; border-color: #922c35; }
+.urgent-key.missed-key { color: #fff; background: #e0001b; border-color: #e0001b; }
+.missed-key[aria-pressed=true] { box-shadow: inset 0 0 0 2px #fff; }
+.missed-key:focus-visible { outline-color: #303030; outline-offset: 2px; }
+.urgent-key:disabled { color: #666; background: transparent; border-color: #ccc; opacity: 1; cursor: default; }
 @media (max-width: 389px) {
   .urgent-key { padding-inline: 5px; gap: 3px; }
   .urgent-key svg { display: none; }

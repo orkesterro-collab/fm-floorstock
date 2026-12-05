@@ -49,7 +49,7 @@ export function useOrderScope(user) {
 
 export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, onMineChange }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
-  const alerts = orderAlerts.filter(label => view.alertCounts[label] > 0);
+  const alerts = orderAlerts.filter(label => label === missedAlert || view.alertCounts[label] > 0);
   const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
   const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год'
     : view.active === dispatchFilter ? 'Заявки в отгрузке' : view.active ? filterLabel(view.active) : scope;
@@ -70,12 +70,16 @@ export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, 
           </button>;
         })}
       </div>
-      {alerts.length > 0 && <div className="order-urgent-bank" role="group" aria-label="Срочные заказы">
-        {alerts.map(status => <button key={status} type="button" className="urgent-key" title={status}
-          aria-label={shortAlerts[status] + ' · ' + view.alertCounts[status]} aria-pressed={view.active === status} onClick={() => toggle(status)}>
-          <OrderSymbol status={status} size={15} /><span>{shortAlerts[status]}</span><b>{view.alertCounts[status]}</b>
-        </button>)}
-      </div>}
+      <div className="order-urgent-bank" role="group" aria-label="Срочные заказы">
+        {alerts.map(status => {
+          const count = view.alertCounts[status];
+          return <button key={status} type="button" className={status === missedAlert ? 'urgent-key missed-key' : 'urgent-key'} title={status}
+            aria-label={shortAlerts[status] + ' · ' + count} aria-pressed={view.active === status}
+            disabled={count === 0} onClick={() => toggle(status)}>
+            <OrderSymbol status={status} size={15} /><span>{shortAlerts[status]}</span><b>{count}</b>
+          </button>;
+        })}
+      </div>
     </>}
     <div className="order-list-scope">
       <span role="status" aria-atomic="true">{heading}{' · '}{view.active === dispatchFilter ? dispatchCount : view.rows.length}</span>
