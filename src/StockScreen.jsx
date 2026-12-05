@@ -1,13 +1,18 @@
 import ProductTerms from './ProductTerms';
 import { useId, useMemo, useState } from 'react';
-import { Package, PackageOpen, Warehouse, Factory, CreditCard, Check, ChevronDown, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
+import { Package, PackageOpen, Warehouse, Factory, CreditCard, Check, ChevronDown, FolderOpen, Images, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
+import { productResourceUrl } from './product-resources';
 import './stock-screen.css';
 
 const timestamp = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Minsk',
 });
 const calendarDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
+const resources = [
+  { field: 'photoUrl', label: 'Фото', icon: Images, empty: 'Фотографии этого товара пока не добавлены.' },
+  { field: 'collectionUrl', label: 'О коллекции', icon: FolderOpen, empty: 'Инструкции и документы коллекции пока не добавлены.' },
+];
 
 function positionLabel(n) {
   if (n % 100 >= 11 && n % 100 <= 14) return 'позиций';
@@ -17,6 +22,8 @@ function positionLabel(n) {
 }
 
 function StockDetails({ item, feed, today, onAsk }) {
+  const [selectedResource, setSelectedResource] = useState(null);
+  const noticeId = useId();
   const { reserved, factory, incoming } = item;
   const updated = Date.parse(feed);
   const names = new Set(item.warehouses.map(row => row.name));
@@ -45,9 +52,27 @@ function StockDetails({ item, feed, today, onAsk }) {
     <div className="warehouse-foot">{factory?.note && <span>{factory.note}</span>}
       {Number.isFinite(updated) && <span>Обновлено {timestamp.format(updated)}</span>}
     </div>
-    <div className="inventory-inquiry"><button type="button" className="inquiry-button" aria-haspopup="dialog" onClick={() => onAsk(item)}>
-      <MessageSquare size={16} aria-hidden="true" />Запрос логисту
-    </button></div>
+    <div className="inventory-detail-actions">
+      <div className="inventory-resources" role="group" aria-label="Материалы товара">
+        {resources.map(resource => {
+          const Icon = resource.icon;
+          const content = <><Icon size={16} aria-hidden="true" />{resource.label}</>;
+          const href = productResourceUrl(item[resource.field]);
+          return href
+            ? <a key={resource.field} className="inventory-resource" href={href} target="_blank" rel="noopener noreferrer"
+                title={resource.label + ' · откроется в новой вкладке'}>{content}</a>
+            : <button key={resource.field} type="button" className="inventory-resource pending-resource"
+                aria-controls={noticeId} aria-expanded={selectedResource === resource}
+                onClick={() => setSelectedResource(selectedResource === resource ? null : resource)}>{content}</button>;
+        })}
+      </div>
+      <button type="button" className="inquiry-button" aria-haspopup="dialog" onClick={() => onAsk(item)}>
+        <MessageSquare size={16} aria-hidden="true" />Запрос логисту
+      </button>
+    </div>
+    <p id={noticeId} className="inventory-resource-notice" role="status">
+      {selectedResource && !productResourceUrl(item[selectedResource.field]) ? selectedResource.empty : ''}
+    </p>
   </div>;
 }
 

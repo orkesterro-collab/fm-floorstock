@@ -156,6 +156,24 @@
 .factory-stock dd { margin: 1px 0 0; font-weight: 700; }
 .warehouse-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: .72rem; color: var(--muted); }
 .warehouse-foot:not(:empty) { padding-top: 4px; border-top: 1px solid var(--line); }
+.inventory-detail-actions, .inventory-resources {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+}
+.inventory-detail-actions { margin-top: 6px; }
+.inventory-detail-actions .inquiry-button { margin-inline-start: auto; }
+.inventory-resource {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 40px; padding: 4px 8px; border: 1px solid #c5c5c5; border-radius: 7px;
+  background: #fff; color: #303030; text-decoration: none; font-size: .8125rem; font-weight: 600;
+}
+.inventory-resource:active, .inventory-resource[aria-expanded="true"] { background: #f2f2f2; }
+.inventory-resource.pending-resource { color: #666; }
+.inventory-resource-notice { margin: 0; color: var(--muted); font-size: .8125rem; }
+.inventory-resource-notice:not(:empty) { margin-top: 5px; }
+@media (max-width: 380px) {
+  .inventory-resource { padding-inline: 6px; }
+  .inventory-detail-actions .inquiry-button { padding-inline: 8px; gap: 4px; }
+}
 .inventory-empty {
   display: grid;
   justify-items: center;

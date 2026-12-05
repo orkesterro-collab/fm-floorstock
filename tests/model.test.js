@@ -566,6 +566,27 @@ test('stock import replaces one source atomically, rejecting duplicate SKUs and 
  }
 });
 
+test('photo and collection links can be supplied, refreshed and cleared independently for one stock item', () => {
+ const state = fixture();
+ const send = csv => apply(state, admin, {type:'stock', source:'Поставщик', rows:parseCsv(csv)});
+ const photo = 'https://drive.google.com/drive/folders/example?resourcekey=test';
+ const collection = '/materials/granit/';
+ send('sku;name;qty;photo_url;collection_url\n3456;Дуб;10;' + photo + ';' + collection + '\n3457;Ясень;8;;' + collection);
+ assert.equal(state.stock[0].photoUrl, photo);
+ assert.equal(state.stock[0].collectionUrl, collection);
+ assert.equal(state.stock[1].photoUrl, undefined);
+ assert.equal(state.stock[1].collectionUrl, collection);
+ send('sku;name;qty\n3456;Дуб;15');
+ assert.equal(state.stock[0].photoUrl, photo);
+ assert.equal(state.stock[0].collectionUrl, collection);
+ const before = structuredClone(state);
+ assert.throws(() => send('sku;name;qty;collection_url\n3456;Дуб;5;пока нет ссылки'), /материалы коллекции/);
+ assert.deepEqual(state, before);
+ send('sku;name;qty;photo_url\n3456;Дуб;15;');
+ assert.equal(state.stock[0].photoUrl, undefined);
+ assert.equal(state.stock[0].collectionUrl, collection);
+});
+
 test('stock feeds distinguish an explicit prepayment dash from a missing or invalid rate', () => {
  const state = fixture();
  const importCsv = csv => apply(state, admin, { type:'stock', source:'А', rows:parseCsv(csv) });
