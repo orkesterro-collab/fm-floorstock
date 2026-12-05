@@ -112,7 +112,7 @@ test('confirmed quantity, date, source and promo price carry through one idempot
   const {state, partner, ask, change} = fixture();
   const row = change(partner, {...ask, qty: '50', neededOn: '2026-12-10'});
   const orderCount = state.orders.length;
-  const reply = {type: 'reply', id: row.id, revision: row.revision, kind: 'available', qty: 42, deliveryOn: '2026-12-12', comment:'Одна партия'};
+  const reply = {type: 'reply', id: row.id, revision: row.revision, kind: 'available', qty: 42, deliveryOn: '2026-12-12', decisionBy: '2026-12-07T15:00', comment:'Одна партия'};
   assert.throws(() => change(staff, {...reply, qty: ''}));
   assert.throws(() => change(staff, {...reply, deliveryOn: ''}));
   change(staff, reply);
@@ -150,10 +150,53 @@ test('confirmed quantity, date, source and promo price carry through one idempot
 test('a missing price stays unknown through acceptance and cannot be booked as a free shipment', () => {
   const {state, partner, ask, change} = fixture();
   const row = change(partner, ask);
-  change(staff, {type: 'reply', id: row.id, revision: 1, kind: 'available', qty: 2, deliveryOn: '2026-12-05'});
+  change(staff, {type: 'reply', id: row.id, revision: 1, kind: 'available', qty: 2, deliveryOn: '2026-12-05', decisionBy: '2026-12-03T15:00'});
   change(partner, {type: 'convert', id: row.id, revision: 2});
   const order = state.orders.find(order => order.id === row.orderId);
   assert.equal(order.amount, null);
   assert.equal(order.notes, undefined);
   assert.throws(() => apply(state, {role: 'admin'}, {type: 'order', order: {...order, status: 'Отгружен', saleDate: '2026-12-05', revision: 2}}));
+});
+
+test('a supply offer requires a future decision date and time in Minsk and accepts an optional comment', () => {
+  const {partner, ask, change} = fixture();
+  const row = change(partner, ask);
+  const offer = {type: 'reply', id: row.id, revision: 1, kind: 'available', qty: 50, deliveryOn: '2026-12-24'};
+  for (const decisionBy of [undefined, '', '2026-12-02', '2026-12-32T15:00', '2026-12-02T24:00',
+    '2026-12-02T15:60', '2026-12-01T14:59', '2026-12-01T15:00']) {
+    assert.throws(() => change(staff, {...offer, decisionBy}), /дату и время|будущем/);
+  }
+  assert.equal(row.revision, 1);
+  assert.equal(row.reply, null);
+  change(staff, {...offer, decisionBy: '2026-12-01T15:01'});
+  assert.equal(row.reply.decisionBy, '2026-12-01T15:01');
+  assert.equal(row.reply.deliveryOn, '2026-12-24');
+  assert.equal(row.reply.comment, '');
+});
+
+test('acceptance closes exactly at the Minsk deadline and replaying an accepted order is safe', () => {
+  const {state, partner, ask, change} = fixture();
+  const row = change(partner, ask);
+  const offer = {type: 'reply', id: row.id, revision: 1, kind: 'available', qty: 50, deliveryOn: '2026-12-24', decisionBy: '2026-12-02T00:00'};
+  change(staff, offer);
+  const action = {type: 'convert', id: row.id, revision: row.revision};
+  const acceptAt = instant => updateInquiry(state, partner, action, null, new Date(instant));
+  const count = state.orders.length;
+  assert.throws(() => acceptAt('2026-12-01T21:00:00Z'), /Срок для решения истёк/);
+  assert.equal(state.orders.length, count);
+  assert.equal(row.orderId, '');
+  acceptAt('2026-12-01T20:59:59Z');
+  acceptAt('2026-12-02T12:00:00Z');
+  assert.equal(state.orders.length, count + 1);
+});
+
+test('saved offers without a decision deadline can still be accepted through their delivery day', () => {
+  const {state, partner, ask, change} = fixture();
+  const row = change(partner, ask);
+  row.reply = {kind: 'available', qty: 50, deliveryOn: '2026-12-24', comment: 'Есть в наличии'};
+  row.revision = 2;
+  const acceptAt = instant => updateInquiry(state, partner, {type: 'convert', id: row.id, revision: 2}, null, new Date(instant));
+  assert.throws(() => acceptAt('2026-12-24T21:00:00Z'), /Дата поставки прошла/i);
+  acceptAt('2026-12-24T20:59:59Z');
+  assert.ok(row.orderId);
 });

@@ -1,10 +1,12 @@
-import { sentStatus } from './order-status.js';
+import { sentStatus, validDate } from './order-status.js';
 import { orderPrice, orderReference } from './order-items.js';
 import { commentText, initialOrderComment } from './order-comments.js';
 export { orderPrice } from './order-items.js';
 
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Minsk' });
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export const minskDay = (now = new Date()) => calendar.format(now);
+export const minskMinute = (now = new Date()) => minskDay(now) + 'T' + clock.format(now);
 
 export const replyLabels = {
   checking: 'Уточняю у поставщика',
@@ -28,9 +30,7 @@ function quantity(value) {
 
 function date(value, today) {
   if (!value) return '';
-  const parsed = new Date(value + 'T12:00:00Z');
-  requireValue(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(parsed.getTime())
-    && parsed.toISOString().slice(0, 10) === value && value >= today, 'Выберите сегодняшнюю или будущую дату.');
+  requireValue(validDate(value) && value >= today, 'Выберите сегодняшнюю или будущую дату.');
   return value;
 }
 
@@ -40,13 +40,18 @@ export function inquiryFields(values, today = minskDay()) {
   return { qty, neededOn, comment };
 }
 
-export function replyFields(values, today = minskDay()) {
+export function replyFields(values, currentMinute = minskMinute()) {
+  const today = currentMinute.slice(0, 10);
   const kind = values.kind, comment = commentText(values.comment);
   requireValue(Object.hasOwn(replyLabels, kind), 'Выберите вариант ответа.');
   if (kind === 'available') {
     const qty = quantity(values.qty), deliveryOn = date(values.deliveryOn, today);
     requireValue(qty && deliveryOn, 'Укажите доступное количество и дату поставки.');
-    return { kind, qty, deliveryOn, comment };
+    const decisionBy = values.decisionBy;
+    requireValue(typeof decisionBy === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(decisionBy)
+      && validDate(decisionBy.slice(0, 10)), 'Укажите дату и время, до которых партнёр должен принять решение.');
+    requireValue(decisionBy > currentMinute, 'Срок для решения должен быть в будущем по минскому времени.');
+    return { kind, qty, deliveryOn, decisionBy, comment };
   }
   if (kind === 'checking') {
     const answerBy = date(values.answerBy, today);
@@ -63,6 +68,13 @@ export function canSeeInquiry(row, user) {
 }
 
 export const isPendingInquiry = row => !row.orderId && (!row.reply || row.reply.kind === 'checking');
+
+export function offerExpiryMessage(reply, currentMinute) {
+  if (reply?.kind !== 'available') return '';
+  if (reply.decisionBy && reply.decisionBy <= currentMinute) return 'Срок для решения истёк. Уточните условия у логиста.';
+  if (reply.deliveryOn < currentMinute.slice(0, 10)) return 'Согласованная дата поставки прошла. Уточните у логиста новый срок.';
+  return '';
+}
 
 // Older cabinets store just the latest reply. Its index stays stable when a new reply arrives.
 export function inquiryReplies(row) {
@@ -109,7 +121,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   if (action.type === 'reply') {
     requireValue(staff, 'Ответ доступен логисту.');
     requireValue(!row.orderId && row.revision === action.revision, 'Запрос обновился. Откройте его ещё раз.');
-    const reply = { ...replyFields(action, today), answeredAt: now.toISOString(), authorRole: user.role };
+    const reply = { ...replyFields(action, minskMinute(now)), answeredAt: now.toISOString(), authorRole: user.role };
     if (row.reply) (row.previousReplies ??= []).push(row.reply);
     row.reply = reply;
     row.revision++;
@@ -118,7 +130,8 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   requireValue(action.type === 'convert' && !staff, 'Оформление доступно партнёру.');
   if (row.orderId) return row;
   requireValue(row.reply?.kind === 'available' && row.revision === action.revision, 'Проверьте актуальный ответ логиста.');
-  requireValue(row.reply.deliveryOn >= today, 'Согласованная дата уже прошла. Уточните у логиста новый срок.');
+  const expiry = offerExpiryMessage(row.reply, minskMinute(now));
+  requireValue(!expiry, expiry);
   const current = state.stock.find(item => item.sku === row.sku && item.source === row.source);
   const product = current && { ...current, ...productTerms };
   const price = orderPrice(product);

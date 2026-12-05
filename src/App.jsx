@@ -4,6 +4,7 @@ import { demo, demoId, demoDispatchWarehouses, updateDemoCatalogue, visible, app
 import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
+import InquiryExample from './InquiryExample';
 import ReadyOrders from './ReadyOrders';
 import PickingPanel from './PickingPanel';
 import { createPicking, decidePicking, readyStatus } from './picking';
@@ -23,6 +24,7 @@ import { useCatalogue } from './catalogue';
 const STORAGE_KEY = 'floorstock-fm-mobile-demo-v1';
 const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец', logist: 'Логист' };
 const CONDITIONS_PAGE = 'Условия партнёра';
+const INQUIRY_EXAMPLE = 'Пример ответа';
 const PAGES = {
   'Обзор': ['Обзор', LayoutDashboard], 'Остатки': ['Остатки покрытий', Layers], 'Заказы': ['Заказы', Package],
   'Планы продаж': ['План продаж', Target], 'Команда': ['Команда магазина', Users], 'Баллы': ['Баллы за продажи', Coins],
@@ -32,7 +34,8 @@ const PAGES = {
 const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Обучение'];
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#logist': 'Запросы', '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
+const isLogistHash = hash => hash === '#logist' || hash === '#logist/example';
 function orderHash(stage) { return stage === readyStatus ? READY_HASH : stage === shippedStatus ? ARCHIVE_HASH : '#orders'; }
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
@@ -45,7 +48,7 @@ function readState(fallback) {
   catch { return fallback; }
 }
 function initialProfile() {
-  if (window.location.hash === '#logist') return { role: 'logist' };
+  if (isLogistHash(window.location.hash)) return { role: 'logist' };
   try {
     const saved = JSON.parse(sessionStorage.getItem(PROFILE_KEY));
     if (saved?.id && saved.shop) return { id: saved.id, shop: saved.shop };
@@ -196,13 +199,15 @@ export default function App() {
   useEffect(() => {
     if (ordersPage && filter !== list.active) setFilter(list.active);
   }, [ordersPage, filter, list.active]);
-  const fullHeading = page !== 'Обзор' && page !== 'Остатки' && !ordersPage && page !== 'Запросы';
+  const examplePage = page === INQUIRY_EXAMPLE;
+  const fullHeading = page !== 'Обзор' && page !== 'Остатки' && !ordersPage && page !== 'Запросы' && !examplePage;
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
 
   function go(nextPage, { nextRole = role, orderStage = '' } = {}) {
     setPickingPanel(null);
-    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': nextRole === 'logist' ? 'logist' : 'requests', 'Обучение': 'training', [CONDITIONS_PAGE]: 'conditions' };
+    const requestsHash = nextRole === 'logist' ? 'logist' : 'requests';
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash, [INQUIRY_EXAMPLE]: requestsHash + '/example', 'Обучение': 'training', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     if (nextPage === 'Обучение') setMaterialKind('Обучение');
@@ -222,7 +227,7 @@ export default function App() {
   const followBookmark = useEffectEvent(() => {
     const hash = window.location.hash;
     if (hash && !Object.hasOwn(HASH_PAGES, hash)) return;
-    if ((hash === '#logist') !== logist) {
+    if (isLogistHash(hash) !== logist) {
       window.location.reload();
       return;
     }
@@ -379,7 +384,12 @@ export default function App() {
       {(page === 'Обзор' || ordersPage) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
       {(page === CONDITIONS_PAGE || accountPages.includes(page)) && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
-      {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>{partner ? 'Запросы' : 'Входящие запросы'}</h1>}
+      {(page === 'Запросы' || examplePage) && <div className="page-heading inquiry-heading">
+        <h1 ref={titleRef} tabIndex={-1}>{examplePage ? INQUIRY_EXAMPLE : partner ? 'Запросы' : 'Входящие запросы'}</h1>
+        <button type="button" className="inline-link" onClick={() => go(examplePage ? 'Запросы' : INQUIRY_EXAMPLE)}>
+          {examplePage ? 'К запросам' : 'Пример ответа'}
+        </button>
+      </div>}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
@@ -414,6 +424,7 @@ export default function App() {
         people={state.people} shops={state.shops} onRead={readReply}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
         onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
+      {examplePage && <InquiryExample />}
       {ordersPage && <>
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
@@ -470,8 +481,8 @@ export default function App() {
     <nav className={logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
       {navigation.map(name => {
         const Icon = PAGES[name][1];
-        const active = page === name;
         const requests = name === 'Запросы';
+        const active = page === name || (examplePage && requests);
         const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
         const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
         return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}

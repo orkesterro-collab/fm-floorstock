@@ -16,6 +16,21 @@
 .inquiry-details p, .inquiry-response p, .inquiry-order-id { margin: 0; }
 .inquiry-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inquiry-response { background: #f4f4f4; border-left: 2px solid #666; padding: 8px 10px; }
+.inquiry-response.supply-offer { gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #fafafa; }
+.supply-offer > strong { font-size: 1rem; }
+.offer-terms { display: grid; gap: 2px; margin: 0; }
+.offer-terms > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 8px; font-size: .9rem; }
+.offer-terms dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.offer-terms dd small { display: block; font-size: .75rem; font-weight: 450; }
+.offer-deadline { border-radius: 6px; background: #fff0d4; color: #513a16; }
+.offer-comment { padding-top: 8px; border-top: 1px solid var(--line); }
+.offer-comment > span, .example-tools > small { color: var(--muted); font-size: .8125rem; }
+.offer-comment p { margin-top: 2px; }
+.reply-deadline-preview { display: block; margin: 3px 0 0 1rem; font-size: .8125rem; color: #69532f; }
+.inquiry-reply[open] .reply-deadline-preview { display: none; }
+.inquiry-heading, .example-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.inquiry-heading .inline-link { min-height: 40px; }
+.example-tools { margin: -8px 0 12px; }
 .inquiry-reply { border-top: 1px solid var(--line); }
 .inquiry-reply summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .reply-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; vertical-align: middle; font-size: .875rem; }
@@ -24,7 +39,7 @@
 .inquiry-card .inquiry-button { justify-self: start; }
 .inquiry-fields { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: end; gap: 9px; }
 .inquiry-fields > *, .inquiry-form .select-wrap, .inquiry-form select { min-width: 0; width: 100%; }
-.inquiry-form input[type=date] { appearance: none; min-width: 0; text-align: left; }
+.inquiry-form input[type=date], .inquiry-form input[type=datetime-local] { appearance: none; min-width: 0; max-width: 100%; text-align: left; }
 .inquiry-form textarea { resize: vertical; }
 .inquiry-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .inquiry-filters button { min-height: 36px; border: 1px solid #c5c5c5; border-radius: 8px; padding: 4px 10px; font-size: .875rem; }
