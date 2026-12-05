@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demo, visible, apply } from '../src/model.js';
-import { defaultOrdersTab, inquiryFields, updateInquiry } from '../src/inquiries.js';
+import { inquiryFields, inquiryReplies, unreadReplyCount, updateInquiry } from '../src/inquiries.js';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const staff = { id: 'logist', role: 'logist' };
@@ -17,24 +17,54 @@ function fixture() {
   return { state, partner, ask, change };
 }
 
-test('the Orders section starts with visible pending inquiries and falls back to orders after the final reply', () => {
+test('the badge counts individual staff replies for each partner and only clears the reply that was opened', () => {
   const {state, partner, ask, change} = fixture();
-  const tabFor = user => defaultOrdersTab(visible(state, user).inquiries);
-  assert.equal(tabFor(partner), 'orders');
+  const director = state.people.find(person => person.id === 'boss');
+  const colleague = state.people.find(person => person.id === 'lena');
+  const otherShop = state.people.find(person => person.shop !== partner.shop);
+  const operator = {id: 'fs', role: 'admin'};
+  const count = user => visible(state, user).inquiries.reduce((n, row) => n + unreadReplyCount(row, user), 0);
   const row = change(partner, ask);
-  assert.equal(tabFor(partner), 'requests');
-  assert.equal(tabFor(state.people.find(person => person.shop !== partner.shop)), 'orders');
-  const reply = {type: 'reply', id: row.id, kind: 'checking', answerBy: '2026-12-03'};
-  change(staff, {...reply, revision: row.revision});
-  assert.equal(tabFor(partner), 'requests');
-  for (const kind of ['message', 'unavailable', 'available']) {
-    change(staff, {...reply, kind, revision: row.revision, comment: 'Ответ', qty: 10, deliveryOn: '2026-12-07'});
-    assert.equal(tabFor(partner), 'orders');
-  }
-  change(partner, {type: 'convert', id: row.id, revision: row.revision});
-  assert.equal(tabFor(partner), 'orders');
-  change(partner, {...ask, id: 'another-inquiry'});
-  assert.equal(tabFor(partner), 'requests');
+  assert.equal(count(partner), 0);
+  change(staff, {type: 'reply', id: row.id, revision: 1, kind: 'checking', answerBy: '2026-12-03'});
+  assert.equal(count(partner), 1);
+  change(operator, {type: 'reply', id: row.id, revision: 2, kind: 'message', comment: 'Есть на складе.'});
+  assert.equal(count(partner), 2);
+  assert.deepEqual(inquiryReplies(row).map(reply => reply.authorRole), ['logist', 'admin']);
+  const other = change(partner, {...ask, id: 'another-inquiry'});
+  change(operator, {type: 'reply', id: other.id, revision: 1, kind: 'unavailable'});
+  assert.equal(count(partner), 3);
+  for (const user of [colleague, otherShop, staff, operator]) assert.equal(count(user), 0);
+  const readFirst = {type: 'read', id: row.id, replyIndex: 0};
+  assert.throws(() => change(otherShop, readFirst));
+  assert.throws(() => change(colleague, readFirst));
+  assert.throws(() => change(staff, readFirst));
+  assert.throws(() => change(partner, {...readFirst, replyIndex: 7}));
+  change(partner, readFirst);
+  change(partner, readFirst);
+  assert.equal(row.revision, 3);
+  assert.equal(count(partner), 2);
+  assert.equal(count(director), 3);
+  change(partner, {...readFirst, replyIndex: 1});
+  change(partner, {...readFirst, id: other.id});
+  assert.equal(count(partner), 0);
+  change(staff, {type: 'reply', id: row.id, revision: 3, kind: 'unavailable'});
+  assert.equal(count(partner), 1);
+  assert.equal(count(director), 4);
+});
+
+test('an older saved reply keeps its read state and position when the operator follows up', () => {
+  const {state, partner, ask, change} = fixture();
+  const row = change(partner, ask);
+  row.reply = {kind: 'message', comment: 'Первый ответ', answeredAt: now.toISOString()};
+  row.revision = 2;
+  assert.equal(unreadReplyCount(row, partner), 1);
+  change(partner, {type: 'read', id: row.id, replyIndex: 0});
+  change(staff, {type: 'reply', id: row.id, revision: 2, kind: 'unavailable'});
+  const saved = JSON.parse(JSON.stringify(state)).inquiries[0];
+  assert.equal(unreadReplyCount(saved, partner), 1);
+  assert.equal(inquiryReplies(saved)[0].comment, 'Первый ответ');
+  assert.deepEqual(inquiryReplies(saved)[0].readBy, [partner.id]);
 });
 
 test('a comment on an unstocked item needs neither a date nor a quantity and creates no order', () => {

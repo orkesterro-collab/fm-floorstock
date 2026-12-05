@@ -8,7 +8,7 @@ import ReadyOrders from './ReadyOrders';
 import PickingPanel from './PickingPanel';
 import { createPicking, decidePicking, readyStatus } from './picking';
 import { demoWarehouseReport } from './warehouse-load';
-import { defaultOrdersTab, isPendingInquiry, minskDay as today, updateInquiry } from './inquiries';
+import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } from './inquiries';
 import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
@@ -29,11 +29,10 @@ const PAGES = {
   'Материалы': ['Материалы партнёра', BookOpen], 'Ещё': ['Ваш кабинет', MoreHorizontal],
   'Запросы': ['Мои запросы', MessageSquare], [CONDITIONS_PAGE]: [CONDITIONS_PAGE, FileText],
 };
-const PRIMARY_PAGES = ['Обзор', 'Остатки', 'Заказы', 'Ещё'];
-const ORDER_TABS = [['requests', 'Запросы'], ['orders', 'Заказы']];
+const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Ещё'];
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Заказы', '#logist': 'Запросы', '#conditions': CONDITIONS_PAGE };
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#logist': 'Запросы', '#conditions': CONDITIONS_PAGE };
 function orderHash(stage) { return stage === readyStatus ? READY_HASH : stage === shippedStatus ? ARCHIVE_HASH : '#orders'; }
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
@@ -103,22 +102,6 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
       <Field label="Отгрузить до"><input type="date" name="shipBy" defaultValue={order.shipBy || ''} /></Field>
     </>}
   </>;
-}
-
-function OrdersTabs({ active, onSelect, activeRef }) {
-  function navigate(event) {
-    const other = active === 'requests' ? 'orders' : 'requests';
-    const next = { ArrowLeft: other, ArrowRight: other, Home: 'requests', End: 'orders' }[event.key];
-    if (!next) return;
-    event.preventDefault();
-    onSelect(next);
-    document.getElementById('tab-' + next)?.focus();
-  }
-  return <div className="orders-tabs" role="tablist" aria-label="Запросы и заказы" onKeyDown={navigate}>
-    {ORDER_TABS.map(([key, label]) => <button key={key} id={'tab-' + key} type="button" role="tab"
-      aria-selected={active === key} aria-controls={'panel-' + key} tabIndex={active === key ? 0 : -1}
-      ref={active === key ? activeRef : undefined} onClick={() => onSelect(key)}>{label}</button>)}
-  </div>;
 }
 
 function setPageHash(hash) {
@@ -201,15 +184,13 @@ export default function App() {
   const searchText = inArchive ? archiveQuery : query;
   const setSearchText = inArchive ? setArchiveQuery : setQuery;
   const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery);
-  const morePages = logist ? ['Запросы'] : ['Запросы', 'Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
+  const morePages = logist ? ['Запросы'] : ['Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
   const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
-  const activeNav = page === CONDITIONS_PAGE ? 'Обзор' : navigation.includes(page) ? page : 'Ещё';
+  const activeNav = morePages.includes(page) && !navigation.includes(page) ? 'Ещё' : page;
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
-  const preferredTab = defaultOrdersTab(inquiries);
-  const [orderTab, setOrderTab] = useState(() => {
-    if ([ARCHIVE_HASH, READY_HASH].includes(window.location.hash)) return 'orders';
-    return window.location.hash === '#requests' ? 'requests' : preferredTab;
-  });
+  const inquiryBadgeCount = partner
+    ? inquiries.reduce((count, row) => count + unreadReplyCount(row, user), 0)
+    : inquiries.filter(isPendingInquiry).length;
   const ordersPage = page === 'Заказы';
   useEffect(() => {
     if (ordersPage && filter !== list.active) setFilter(list.active);
@@ -218,20 +199,13 @@ export default function App() {
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
 
-  function go(nextPage, { nextRole = role, tab, orderStage = '' } = {}) {
+  function go(nextPage, { nextRole = role, orderStage = '' } = {}) {
     setPickingPanel(null);
-    const partnerRequests = nextPage === 'Запросы' && nextRole !== 'logist';
-    const destination = partnerRequests ? 'Заказы' : nextPage;
-    if (destination === 'Заказы') setOrderTab(partnerRequests ? 'requests' : tab ?? preferredTab);
-    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': partnerRequests ? 'requests' : 'logist', [CONDITIONS_PAGE]: 'conditions' };
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': nextRole === 'logist' ? 'logist' : 'requests', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
-    setPage(destination); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
+    setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
-  }
-  function selectOrderTab(tab) {
-    setOrderTab(tab);
-    setPageHash(tab === 'orders' ? orderHash(filter) : 'orders');
   }
   function selectOrderFilter(stage) {
     setFilter(stage);
@@ -241,7 +215,7 @@ export default function App() {
     setPickingPanel(null);
     setDraftPanel(null);
     setShop(id);
-    if (ordersPage) go('Заказы', { tab: defaultOrdersTab(state.inquiries.filter(row => row.shop === id)) });
+    if (ordersPage) go('Заказы');
   }
   const followBookmark = useEffectEvent(() => {
     const hash = window.location.hash;
@@ -251,9 +225,9 @@ export default function App() {
       return;
     }
     setModal(null); setDraftPanel(null); setInquiryPanel(null);
-    if (hash === ARCHIVE_HASH) go('Заказы', { tab: 'orders', orderStage: shippedStatus });
-    else if (hash === READY_HASH) go('Заказы', { tab: 'orders', orderStage: readyStatus });
-    else go(hash === '#requests' ? 'Запросы' : HASH_PAGES[hash] || 'Обзор');
+    if (hash === ARCHIVE_HASH) go('Заказы', { orderStage: shippedStatus });
+    else if (hash === READY_HASH) go('Заказы', { orderStage: readyStatus });
+    else go(HASH_PAGES[hash] || 'Обзор');
   });
   useEffect(() => {
     const follow = () => followBookmark();
@@ -282,7 +256,7 @@ export default function App() {
     const prices = quoteDraft(draft, state.stock).lines.map(line => line.price);
     const order = await cart.checkout(details, current => mutate(fresh => placeDraftOrder(fresh, user, shopId, { ...current, prices }, catalogue.rows)));
     setDraftPanel(null);
-    go('Заказы', { tab: 'orders' });
+    go('Заказы');
     setNotice('Заказ ' + order.id + ' выслан');
   }
   async function submitInquiry(values) {
@@ -295,11 +269,15 @@ export default function App() {
     });
     setInquiryPanel(null);
     if (mode === 'convert') {
-      go('Заказы', { tab: 'orders' }); setNotice('Оформлен заказ ' + saved.orderId);
+      go('Заказы'); setNotice('Оформлен заказ ' + saved.orderId);
       if (onlyMine && linkedOrder && linkedOrder.seller !== user.id) openModal('Заказ', linkedOrder);
     }
     else if (mode === 'ask') setNotice({ message: 'Запрос № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
     else setNotice('Ответ сохранён');
+  }
+  async function readReply(row, replyIndex) {
+    try { await mutate(fresh => updateInquiry(fresh, user, {type: 'read', id: row.id, replyIndex})); }
+    catch (failure) { setNotice(failure.message || 'Не удалось отметить ответ прочитанным.'); }
   }
   async function submit(event) {
     event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
@@ -383,10 +361,11 @@ export default function App() {
   const modalTitle = conditionOpen ? selected.title : modal === 'Заказ' ? selected.id : modal;
   return <div className="app-frame">
     <header className="app-header">
-      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')} aria-label={`${headerPartner} — главная`}>
+      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')}
+        aria-label={`${headerPartner} — ${logist ? 'Входящие запросы' : 'Обзор'}`} aria-current={page === 'Обзор' ? 'page' : undefined}>
         {headerPartner}
       </button>
-      {(page === 'Остатки' || (ordersPage && orderTab === 'orders')) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
+      {(page === 'Остатки' || ordersPage) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
       {logist ? <button className="inline-link" onClick={() => openModal('Профиль')}>Логист</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
         <Truck size={26} strokeWidth={1.6} aria-hidden="true" />
@@ -394,16 +373,15 @@ export default function App() {
       </button>}
     </header>
     <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
-      {page === 'Обзор' && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>Обзор</h1>}
+      {(page === 'Обзор' || ordersPage) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
       {page === CONDITIONS_PAGE && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
-      {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>Входящие запросы</h1>}
-      {ordersPage && <OrdersTabs active={orderTab} onSelect={selectOrderTab} activeRef={titleRef} />}
+      {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>{partner ? 'Запросы' : 'Входящие запросы'}</h1>}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
         <PartnerConditions key={shopId} conditions={activeShop?.conditions} onOpenCondition={term => openModal('Условие партнёра', term)} />
-        <button className="metric-card overview-orders" onClick={() => go('Заказы', { tab: 'orders' })}>
+        <button className="metric-card overview-orders" onClick={() => go('Заказы')}>
           <span className="metric-label"><Package size={19} />В работе</span>
           <strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong>
           <span className="metric-foot">От отправки до выдачи</span>
@@ -414,13 +392,11 @@ export default function App() {
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
-      {(ordersPage || page === 'Запросы') && <div id="panel-requests" role={ordersPage ? 'tabpanel' : undefined}
-        aria-labelledby={ordersPage ? 'tab-requests' : undefined} hidden={ordersPage && orderTab !== 'requests'}>
-        <InquiryList key={role + shopId} rows={inquiries} staff={admin || logist} people={state.people} shops={state.shops}
+      {page === 'Запросы' && <InquiryList key={JSON.stringify([shopId, user.id])} rows={inquiries} staff={!partner} viewerId={user.id}
+        people={state.people} shops={state.shops} onRead={readReply}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
-        onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />
-      </div>}
-      {ordersPage && <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" hidden={orderTab !== 'orders'}>
+        onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
+      {ordersPage && <>
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
         <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
           <input aria-label={inArchive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'} value={searchText}
@@ -433,7 +409,7 @@ export default function App() {
               renderCards={orderCards} onOpen={openPicking} />
           : orderCards(list.rows)}
         <div aria-hidden="true" className="paper-vignette" data-page="Заказы" />
-      </div>}
+      </>}
       {page === 'Планы продаж' && <>
         <section className="sales-hero plan-hero"><div className="hero-label"><Target size={20} /><span>План на месяц</span></div><div className="hero-amount">{target ? money(target) : '—'} <span>{target > 0 && 'BYN'}</span></div><p>{target ? `${percentage}% выполнено` : 'План ещё не задан'}</p><div className="progress-track"><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div></section>
         <div className="metric-grid"><div className="metric-card"><span className="metric-label">Продано, BYN</span><strong>{money(sales)}</strong></div><div className="metric-card"><span className="metric-label">До плана, BYN</span><strong>{target ? money(Math.max(target - sales, 0)) : '—'}</strong></div></div>
@@ -470,7 +446,21 @@ export default function App() {
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
       stock={state.stock} {...cart} onSubmit={submitDraft} />
-    <nav className={logist ? "bottom-nav logistics-nav" : "bottom-nav"} aria-label="Основная навигация">{navigation.map(name => { const Icon = PAGES[name][1]; const active = activeNav === name; return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />{name === 'Запросы' && inquiries.some(isPendingInquiry) && <span className="nav-count" aria-label="Ждут ответа">{inquiries.filter(isPendingInquiry).length}</span>}{name === 'Заказы' && pendingOrders.length > 0 && <span className="nav-count" aria-label={`${pendingOrders.length} в работе`}>{pendingOrders.length}</span>}</span><span>{name}</span></button>; })}</nav>
+    <nav className={logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
+      {navigation.map(name => {
+        const Icon = PAGES[name][1];
+        const active = activeNav === name;
+        const requests = name === 'Запросы';
+        const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
+        const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
+        return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}
+          aria-label={count ? `${name}, ${countLabel} ${count}` : undefined}>
+          <span className="nav-icon" aria-hidden="true"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />
+            {count > 0 && <span className={requests && partner ? 'nav-count unread-count' : 'nav-count'}>{count > 99 ? '99+' : count}</span>}
+          </span><span>{name}</span>
+        </button>;
+      })}
+    </nav>
     <dialog ref={dialog} className="bottom-sheet" aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
       {modal && <><div className="sheet-grip" aria-hidden="true" /><div className="sheet-heading"><h2 id="sheet-title">{modalTitle}</h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
         {conditionOpen ? <div className="sheet-content"><PartnerConditionsDetails conditions={activeShop?.conditions} termId={selected.id} /></div>

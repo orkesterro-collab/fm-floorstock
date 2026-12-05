@@ -63,7 +63,16 @@ export function canSeeInquiry(row, user) {
 }
 
 export const isPendingInquiry = row => !row.orderId && (!row.reply || row.reply.kind === 'checking');
-export const defaultOrdersTab = inquiries => inquiries.some(isPendingInquiry) ? 'requests' : 'orders';
+
+// Older cabinets store just the latest reply. Its index stays stable when a new reply arrives.
+export function inquiryReplies(row) {
+  return row.reply ? [...(row.previousReplies ?? []), row.reply] : [];
+}
+
+export function unreadReplyCount(row, user) {
+  if (!['director', 'seller'].includes(user.role) || !canSeeInquiry(row, user)) return 0;
+  return inquiryReplies(row).filter(reply => !reply.readBy?.includes(user.id)).length;
+}
 
 // All mutations run on the newest cabinet snapshot under the same storage lock.
 export function updateInquiry(state, user, action, productTerms, now = new Date()) {
@@ -91,10 +100,18 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     return next;
   }
   requireValue(row && canSeeInquiry(row, user), 'Запрос не найден.');
+  if (action.type === 'read') {
+    const reply = inquiryReplies(row)[action.replyIndex];
+    requireValue(!staff && Number.isSafeInteger(action.replyIndex) && reply, 'Ответ не найден.');
+    if (!reply.readBy?.includes(user.id)) (reply.readBy ??= []).push(user.id);
+    return row;
+  }
   if (action.type === 'reply') {
     requireValue(staff, 'Ответ доступен логисту.');
     requireValue(!row.orderId && row.revision === action.revision, 'Запрос обновился. Откройте его ещё раз.');
-    row.reply = { ...replyFields(action, today), answeredAt: now.toISOString() };
+    const reply = { ...replyFields(action, today), answeredAt: now.toISOString(), authorRole: user.role };
+    if (row.reply) (row.previousReplies ??= []).push(row.reply);
+    row.reply = reply;
     row.revision++;
     return row;
   }

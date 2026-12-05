@@ -4,11 +4,12 @@ import { commentLimit } from './order-comments';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, MessageSquare, X } from 'lucide-react';
 import { area } from './stock-view';
-import { isPendingInquiry, minskDay, orderPrice, replyLabels } from './inquiries';
+import { inquiryReplies, isPendingInquiry, minskDay, orderPrice, replyLabels } from './inquiries';
 import './inquiries.css';
 
 const dateLabel = value => value ? value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4) : '';
 const createdDate = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Minsk' });
+const replyDate = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Minsk' });
 const cash = value => value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' BYN';
 
 function statusLabel(row) {
@@ -29,14 +30,32 @@ function RequestDetails({ row }) {
 
 function ReplyDetails({ reply, unit }) {
   return <div className="inquiry-response">
-    <strong>{reply.kind === 'message' ? 'Ответ логиста' : replyLabels[reply.kind]}</strong>
+    <strong>{replyLabels[reply.kind]}</strong>
     {reply.kind === 'available' && <p>{area(reply.qty, unit)} к {dateLabel(reply.deliveryOn)}</p>}
     {reply.kind === 'checking' && <p>Ответ до {dateLabel(reply.answerBy)}</p>}
     {reply.comment && <p className="inquiry-text">{reply.comment}</p>}
   </div>;
 }
 
-export function InquiryList({ rows, staff, shops, people, onReply, onConvert, onOrder, onStock }) {
+function InquiryReplies({ row, staff, viewerId, onRead }) {
+  const replies = inquiryReplies(row);
+  return replies.map((reply, index) => {
+    if (staff && index === replies.length - 1) return <ReplyDetails key={index} reply={reply} unit={row.unit} />;
+    const unread = !staff && !reply.readBy?.includes(viewerId);
+    const author = { admin: 'Ответ оператора', logist: 'Ответ логиста' }[reply.authorRole] || 'Ответ';
+    return <details key={index} className="inquiry-reply" onToggle={event => {
+      if (event.currentTarget.open && unread) onRead(row, index);
+    }}>
+      <summary><span className="reply-summary"><strong>{author}</strong>
+        {reply.answeredAt && <time dateTime={reply.answeredAt}>{replyDate.format(new Date(reply.answeredAt))}</time>}
+        {unread && <span className="reply-new">Новый</span>}
+      </span></summary>
+      <ReplyDetails reply={reply} unit={row.unit} />
+    </details>;
+  }).reverse();
+}
+
+export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onReply, onConvert, onOrder, onStock }) {
   const [filter, setFilter] = useState('all');
   const pending = rows.filter(isPendingInquiry);
   const filtered = rows.filter(row => filter === 'all' || isPendingInquiry(row) === (filter === 'pending'));
@@ -52,10 +71,13 @@ export function InquiryList({ rows, staff, shops, people, onReply, onConvert, on
       {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
       {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
       <RequestDetails row={row} />
-      {row.reply && <ReplyDetails reply={row.reply} unit={row.unit} />}
-      {staff && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{isPendingInquiry(row) ? 'Ответить' : 'Изменить ответ'}</button>}
+      {row.reply && <InquiryReplies row={row} staff={staff} viewerId={viewerId} onRead={onRead} />}
+      {staff && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{row.reply ? 'Дополнить ответ' : 'Ответить'}</button>}
       {!staff && !row.orderId && row.reply?.kind === 'available' && row.reply.deliveryOn >= minskDay() &&
-        <button className="primary-button" onClick={() => onConvert(row)}>Оформить заказ</button>}
+        <button className="primary-button" onClick={() => {
+          if (!row.reply.readBy?.includes(viewerId)) onRead(row, row.previousReplies?.length ?? 0);
+          onConvert(row);
+        }}>Оформить заказ</button>}
       {!staff && !row.orderId && row.reply?.kind === 'available' && row.reply.deliveryOn < minskDay() && <p className="inquiry-by">Согласованный срок прошёл. Новый срок можно уточнить из карточки товара.</p>}
       {row.orderId && (staff ? <p className="inquiry-order-id"><Check size={16} />Заказ {row.orderId}</p>
         : <button className="inquiry-button" onClick={() => onOrder(row)}>Открыть заказ {row.orderId}</button>)}
@@ -80,7 +102,7 @@ function CalendarField({ label, name, initial, required = false }) {
 }
 
 function CommentField({ isReply, required = false, initial = '' }) {
-  return <label className="field"><span>{isReply ? 'Комментарий логиста' : 'Комментарий'}</span>
+  return <label className="field"><span>{isReply ? 'Комментарий к ответу' : 'Комментарий'}</span>
     <textarea name="comment" rows={3} maxLength={commentLimit} required={required} defaultValue={initial}
       placeholder={isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь'} /></label>;
 }
@@ -90,8 +112,8 @@ function ReplyForm({ row }) {
   const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn ? 'available' : 'message'));
   return <>
     <RequestDetails row={row} />
-    <label className="field"><span>Ответ логиста</span>
-      <span className="select-wrap"><select name="kind" aria-label="Ответ логиста" value={kind} onChange={event => setKind(event.target.value)}>
+    <label className="field"><span>Вариант ответа</span>
+      <span className="select-wrap"><select name="kind" aria-label="Вариант ответа" value={kind} onChange={event => setKind(event.target.value)}>
         {Object.entries(replyLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select><ChevronDown size={18} aria-hidden="true" /></span>
     </label>
