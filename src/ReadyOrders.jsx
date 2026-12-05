@@ -7,7 +7,7 @@ const orderPlural = new Intl.PluralRules('ru');
 const orderWords = { one: 'заказ', few: 'заказа', many: 'заказов', other: 'заказов' };
 const noSelection = { warehouse: '', ids: [] };
 
-export default function ReadyOrders({ rows, requests, canCreate, groupByWarehouse = true, renderCards, onOpen }) {
+export default function ReadyOrders({ rows, requests, canCreate, renderCards, onOpen }) {
   const [selection, setSelection] = useState(noSelection);
   const groups = new Map();
   for (const order of rows) {
@@ -16,17 +16,15 @@ export default function ReadyOrders({ rows, requests, canCreate, groupByWarehous
     groups.get(warehouse).push(order);
   }
 
-  const active = new Map();
   const refused = new Map();
   for (const request of requests) {
-    if (request.shop !== rows[0]?.shop) continue;
+    if (request.status !== 'refused' || request.shop !== rows[0]?.shop) continue;
     for (const id of request.orderIds) {
-      if (request.status !== 'refused') active.set(id, request);
-      else if (!refused.has(id) || refused.get(id).createdAt < request.createdAt) refused.set(id, request);
+      if (!refused.has(id) || refused.get(id).createdAt < request.createdAt) refused.set(id, request);
     }
   }
   const selected = canCreate ? rows.filter(order => order.warehouse === selection.warehouse
-    && selection.ids.includes(order.id) && !active.has(order.id)) : [];
+    && selection.ids.includes(order.id)) : [];
   const selectedIds = selected.map(order => order.id);
   const selectedWarehouse = selected[0]?.warehouse;
   useEffect(() => {
@@ -42,11 +40,8 @@ export default function ReadyOrders({ rows, requests, canCreate, groupByWarehous
   }
 
   function controls(order) {
-    const booking = active.get(order.id);
     const rejection = refused.get(order.id);
     const disabled = !order.warehouse || Boolean(selectedWarehouse && selectedWarehouse !== order.warehouse);
-    if (booking) return <button type="button" className="picking-order-link"
-      onClick={() => onOpen({ view: 'detail', id: booking.id })}>В заявке на {dayMonth(booking.date)}</button>;
     if (!canCreate && !rejection) return null;
     return <span className="ready-order-controls">
       {canCreate && <label className="ready-checkbox" title={!order.warehouse ? 'Склад отгрузки пока не указан'
@@ -62,10 +57,10 @@ export default function ReadyOrders({ rows, requests, canCreate, groupByWarehous
   return <div className={'ready-orders' + (selected.length ? ' has-picking-selection' : '')}>
     <div className="ready-requests-bar">
       <button type="button" className="ready-requests-link" onClick={() => onOpen({ view: 'list' })}>
-        <ClipboardList size={17} aria-hidden="true" />Заявки на сборку
+        <ClipboardList size={17} aria-hidden="true" />История заявок
       </button>
     </div>
-    {(!groupByWarehouse || !rows.length) ? renderCards(rows, controls) :
+    {!rows.length ? renderCards(rows, controls) :
     Array.from(groups, ([warehouse, orders]) => <section className="ready-warehouse" key={warehouse}>
       <h3><Warehouse size={16} aria-hidden="true" />{warehouse || 'Склад не указан'}</h3>
       {selectedWarehouse && warehouse && selectedWarehouse !== warehouse && <p className="ready-other-warehouse">Для отдельной заявки</p>}

@@ -1,6 +1,6 @@
 import { minskDay } from './inquiries.js';
 import { commentText } from './order-comments.js';
-import { readyStatus, validDate } from './order-status.js';
+import { readyStatus, searchOrders, validDate } from './order-status.js';
 
 export { readyStatus };
 const minskHour = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', hourCycle: 'h23' });
@@ -12,6 +12,26 @@ const statusLabels = {
 
 export function pickingStatusLabel(request) {
   return statusLabels[request.status];
+}
+
+// Orders and requests belong to the currently displayed shop. A grouped pickup stays
+// in the queue until the last order leaves the warehouse.
+export function dispatchView(orders, requests, shop, query = '', owner = '') {
+  const ready = new Map(orders.filter(order => order.shop === shop && order.status === readyStatus)
+    .map(order => [order.id, order]));
+  const byOrder = new Map(), pending = [], planned = [];
+  for (const request of requests) {
+    if (request.shop !== shop || !['sent', 'accepted'].includes(request.status)) continue;
+    const outstanding = request.orderIds.map(id => ready.get(id)).filter(Boolean);
+    for (const order of outstanding) byOrder.set(order.id, request);
+    if (!outstanding.length || (owner && request.author !== owner && !outstanding.some(order => order.seller === owner))) continue;
+    if (!searchOrders(outstanding, query).length) continue;
+    const section = request.status === 'sent' ? pending : planned;
+    section.push({ request, orders: outstanding });
+  }
+  pending.sort((a, b) => a.request.createdAt.localeCompare(b.request.createdAt) || a.request.date.localeCompare(b.request.date));
+  planned.sort((a, b) => a.request.date.localeCompare(b.request.date) || a.request.createdAt.localeCompare(b.request.createdAt));
+  return { byOrder, pending, planned, count: pending.length + planned.length };
 }
 
 export function pickingMode(day, now = new Date()) {

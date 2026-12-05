@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demo, demoDispatchWarehouses, empty, visible } from '../src/model.js';
-import { addDemoOrderHistory } from '../src/demo-order-history.js';
+import { dispatchView } from '../src/picking.js';
+import { addDemoOrderHistory, addDemoPickingHistory } from '../src/demo-order-history.js';
 import { minskDay } from '../src/inquiries.js';
 import { orderItems } from '../src/order-items.js';
 import { attentionLabels, orderAlerts, orderFilterView, orderStages, shippedStatus } from '../src/order-status.js';
@@ -18,7 +19,8 @@ test('one partner has 50 active orders and 100 shipments with itemized unit econ
   assert.equal(archive.length, 100);
   assert.equal(new Set(orders.map(order => order.id)).size, 150);
   assert.deepEqual(new Set(orders.map(order => order.status)), new Set(orderStages));
-  assert.deepEqual(new Set(current.flatMap(order => attentionLabels(order, today))), new Set(orderAlerts));
+  const dispatch = dispatchView(orders, state.pickingRequests, 'p-101');
+  assert.deepEqual(new Set(current.flatMap(order => attentionLabels(order, today, dispatch.byOrder.get(order.id)))), new Set(orderAlerts));
   assert.ok(current.filter(order => order.status === 'Принят').every(order => order.neededOn >= order.date));
   assert.ok(archive.every(order => order.date <= order.saleDate && order.saleDate <= today));
   for (const group of [current, archive]) {
@@ -73,5 +75,26 @@ test('upgrading a saved shop preserves ID collisions, prior years, other shops a
   state.orders.at(-1).paidAmount = 7.55;
   const saved = structuredClone(state);
   addDemoOrderHistory(state, '2027-01-01', demoDispatchWarehouses);
+  assert.deepEqual(state, saved);
+});
+
+test('sample pickup requests migrate once and preserve edited orders and prior requests', () => {
+  const state = demo();
+  assert.equal(state.pickingRequests.length, 5);
+  assert.equal(state.pickingRequests.filter(row => row.status === 'sent').length, 2);
+  assert.ok(state.pickingRequests.some(row => row.orderIds.length > 1));
+  state.demoOrderHistoryVersion = 1;
+  const prior = { ...state.pickingRequests[0], id:'existing', status:'refused' };
+  state.pickingRequests = [prior];
+  const edited = state.orders.find(order => order.id === 'ФС-2504');
+  edited.reference = 'Другая квартира';
+  const before = structuredClone(state.orders);
+  addDemoPickingHistory(state, minskDay());
+  assert.deepEqual(state.orders, before);
+  assert.deepEqual(state.pickingRequests[0], prior);
+  assert.equal(state.pickingRequests.filter(request => request.orderIds.includes(prior.orderIds[0])).length, 1);
+  assert.equal(state.pickingRequests.filter(request => request.orderIds.includes(edited.id)).length, 0);
+  const saved = structuredClone(state);
+  addDemoPickingHistory(state, '2027-01-01');
   assert.deepEqual(state, saved);
 });

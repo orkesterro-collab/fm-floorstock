@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visible } from '../src/model.js';
 import { exampleDraft, orderItems, orderLineName } from '../src/order-items.js';
-import { attentionLabels, isOpenOrder, matchesOrderFilter, orderAlerts, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
+import { attentionLabels, isOpenOrder, matchesOrderFilter, missedAlert, orderAlerts, paymentAlert, shippingAlert, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
 import { minskDay } from '../src/inquiries.js';
 import { decidePicking } from '../src/picking.js';
@@ -258,12 +258,12 @@ test('approved orders can match their stage and both attention filters independe
  const day = '2026-11-30';
  const ready = order({ status:'Готов к выдаче', amount:199.99, prepayment:50, paidAmount:99.99, shipBy:day });
  assert.deepEqual(orderStages, ['Выслан','Принят','Готов к выдаче','Отгружен']);
- assert.deepEqual(orderAlerts, ['Требует оплаты','Требует отгрузки']);
+ assert.deepEqual(orderAlerts, ['Требует оплаты','Требует отгрузки','Срыв отгрузки']);
  assert.equal(remainingPrepayment(ready), 0.01);
  for (const status of ['Принят','Готов к выдаче']) {
   const row = {...ready, status};
-  assert.deepEqual(attentionLabels(row, day), orderAlerts);
-  for (const filter of ['', status, ...orderAlerts]) assert.ok(matchesOrderFilter(row, filter, day));
+  assert.deepEqual(attentionLabels(row, day), [paymentAlert, shippingAlert]);
+  for (const filter of ['', status, paymentAlert, shippingAlert]) assert.ok(matchesOrderFilter(row, filter, day));
   assert.ok(!matchesOrderFilter(row, 'Выслан', day));
  }
  assert.deepEqual(attentionLabels(ready, '2026-11-29'), ['Требует оплаты']);
@@ -287,7 +287,7 @@ test('order updates save individual terms, validate them atomically and preserve
  }
  assert.deepEqual(s.orders, [initial]);
  apply(s, admin, {type:'order', order:order({status:'Принят', saleDate:'', revision:2})});
- assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), orderAlerts);
+ assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), [paymentAlert, shippingAlert]);
  apply(s, admin, {type:'order', order:{...s.orders[0], paidAmount:50, shipBy:'', revision:3}});
  assert.deepEqual(attentionLabels(s.orders[0], '2026-12-01'), []);
  assert.deepEqual(visible(s, seller).orders, s.orders);
@@ -307,20 +307,20 @@ test('priority keys reflect the named employee, company and search before the st
  const [payment, shipping] = orderAlerts;
  const all = orderFilterView(company, '', 'Выслан', day);
  assert.equal(all.readyCount, 1);
- assert.deepEqual(all.alertCounts, {[payment]:1,[shipping]:1});
+ assert.deepEqual(all.alertCounts, {[payment]:1,[shipping]:1,[missedAlert]:0});
  assert.deepEqual(all.rows.map(row => row.id), ['ФС-3']);
  const scoped = orderFilterView(mine, '', shipping, day);
  assert.equal(scoped.readyCount, 0);
  assert.equal(scoped.active, '');
- assert.deepEqual(scoped.alertCounts, {[payment]:1,[shipping]:0});
+ assert.deepEqual(scoped.alertCounts, {[payment]:1,[shipping]:0,[missedAlert]:0});
  assert.equal(scoped.rows.length, 1);
  const found = orderFilterView(company, '  ЯСЕНЬ  ', payment, day);
  assert.equal(found.readyCount, 1);
  assert.equal(orderFilterView(company, 'Бук', '', day).readyCount, 0);
- assert.deepEqual(found.alertCounts, {[payment]:0,[shipping]:1});
+ assert.deepEqual(found.alertCounts, {[payment]:0,[shipping]:1,[missedAlert]:0});
  assert.equal(found.active, '');
  assert.deepEqual(found.rows.map(row => row.id), ['ФС-2']);
- assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0});
+ assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0,[missedAlert]:0});
 });
 
 test('the requested supply date survives checkout, confirmation and subsequent updates independently of shipping deadlines', () => {
@@ -355,23 +355,20 @@ test('legacy orders recover only the partner date from their own linked inquiry'
  assert.equal(linked.deliveryOn, '2026-12-24');
 });
 
-test('deadline sorting is chronological across warehouses, with stable ties and missing dates last', () => {
+test('active lists keep their incoming order and the archive shows latest actual shipments first', () => {
  const day = '2026-12-05', status = 'Готов к выдаче';
  const rows = [
   order({id:'A', status, warehouse:'СРП', neededOn:'2027-01-02', shipBy:'2026-12-03'}),
   order({id:'B', status, warehouse:'Матусевича', neededOn:day, shipBy:'2026-12-10'}),
-  order({id:'C', status, warehouse:'СРП', neededOn:'2026-02-30', shipBy:day}),
-  order({id:'D', status, warehouse:'Матусевича', neededOn:day, deliveryOn:day, shipBy:''}),
+  order({id:'C', status, warehouse:'СРП', neededOn:'', shipBy:day}),
+  order({id:'D', status, warehouse:'Матусевича', neededOn:day, shipBy:''}),
   order({id:'E', status:'Выслан', neededOn:day, saleDate:'', shipBy:''}),
  ];
- const ids = (group, sort, stage = status) => orderFilterView(group, '', stage, day, '', sort).rows.map(row => row.id);
- assert.deepEqual(ids(rows, 'neededOn'), ['B','D','A','C']);
- assert.deepEqual(ids(rows, 'shipBy'), ['A','C','B','D']);
- assert.deepEqual(ids(rows, 'shipBy', 'Требует отгрузки'), ['A','C']);
- assert.deepEqual(ids(rows, 'recent'), ['A','B','C','D']);
+ const ids = (group, stage) => orderFilterView(group, '', stage, day).rows.map(row => row.id);
+ assert.deepEqual(ids(rows, status), ['A','B','C','D']);
+ assert.deepEqual(ids(rows, shippingAlert), ['A','C']);
  const archive = rows.map((row,i) => ({...row, status:'Отгружен', saleDate:i === 4 ? '2025-12-31' : '2026-12-0' + (i + 1)}));
- assert.deepEqual(ids(archive, 'neededOn', 'Отгружен'), ['D','B','A','C']);
- assert.deepEqual(ids(archive, 'recent', 'Отгружен'), ['D','C','B','A']);
+ assert.deepEqual(ids(archive, 'Отгружен'), ['D','C','B','A']);
  assert.deepEqual(rows.map(row => row.id), ['A','B','C','D','E']);
 });
 
@@ -421,7 +418,7 @@ test('archive and current search keep their own terms, order lines, employee sco
  assert.deepEqual(archive('').rows,[shipped]);
  for (const term of ['КЛ-14', '00341 Иванова','фс-77', 'клей']) assert.deepEqual(archive(term).rows,[shipped]);
  assert.deepEqual(archive('нет совпадений').rows,[]);
- assert.deepEqual(archive('нет совпадений').alertCounts,{'Требует оплаты':0,'Требует отгрузки':1});
+ assert.deepEqual(archive('нет совпадений').alertCounts,{'Требует оплаты':0,'Требует отгрузки':1,[missedAlert]:0});
  assert.deepEqual(orderFilterView(company, 'Другой поиск', 'Отгружен', day, 'КЛ-14').rows,[shipped]);
  assert.deepEqual(orderFilterView(company, 'Ясень', '', day, 'КЛ-14').rows,[open]);
  assert.deepEqual(orderFilterView(mine, 'Ясень', 'Отгружен', day, 'КЛ-14').rows,[]);
@@ -480,7 +477,7 @@ test('a saved or imported packing stage stays accepted until pickup readiness is
  state.orders = [structuredClone(legacy)];
  updateDemoCatalogue(state);
  assert.deepEqual(state.orders[0], {...legacy, status:'Принят'});
- assert.deepEqual(attentionLabels(state.orders[0], '2026-11-30'), orderAlerts);
+ assert.deepEqual(attentionLabels(state.orders[0], '2026-11-30'), [paymentAlert, shippingAlert]);
  assert.deepEqual(orderFilterView(state.orders, '', 'Готов к выдаче', '2026-11-30').rows, []);
  apply(state, admin, {type:'order', order:{...legacy, revision:4}});
  assert.equal(state.orders[0].status, 'Принят');

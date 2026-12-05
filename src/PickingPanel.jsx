@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { CalendarX, X } from 'lucide-react';
+import { missedPickup, missedAlert, readyStatus } from './order-status';
 import { pickingMode, pickingStatusLabel } from './picking';
 import { commentLimit } from './order-comments';
 import ShippingCalendar from './ShippingCalendar';
@@ -56,20 +57,44 @@ function PickingForm({ panel, orders, report, onCreate, run, busy, error }) {
   </form>;
 }
 
-function PickingList({ requests, orders, onOpen }) {
-  return <div className="sheet-content picking-content">
-    {!requests.length && <p className="picking-empty">Заявок пока нет. Выберите готовые к выдаче заказы одного склада.</p>}
-    {requests.map(request => <button className="picking-list-entry" key={request.id} type="button"
-      onClick={() => onOpen({ view: 'detail', id: request.id })}>
-      <span className="picking-list-title"><strong>{request.warehouse}</strong><time dateTime={request.date}>{formatDate(request.date)}</time></span>
-      <span className="picking-list-orders">{request.orderIds.map(id => [id, orders.get(id)?.reference].filter(Boolean).join(' / ')).join(', ')}</span>
-      <span className="picking-state" data-status={request.status}>{pickingStatusLabel(request)}</span>
-      {request.mode === 'urgent' && request.status === 'sent' && <span className="picking-urgent">Ждём подтверждения склада</span>}
-    </button>)}
+function PickingEntry({ request, orders, onOpen, queue = false, missed = false }) {
+  const partial = queue && orders.length < request.orderIds.length;
+  return <button className="picking-list-entry" type="button" onClick={() => onOpen({ view: 'detail', id: request.id })}>
+    <span className="picking-list-title"><strong>{request.warehouse}</strong>
+      <span>{request.status === 'accepted' ? 'Вывоз на' : 'Запрошено на'}{' '}
+        <time dateTime={request.date}>{formatDate(request.date)}</time></span></span>
+    <span className="picking-list-orders">{orders.map(order => <span key={order.id}>
+      <b>{order.id}</b>{order.reference && ' · ' + order.reference}
+    </span>)}</span>
+    {partial && <span className="picking-urgent">Осталось заказов на складе · {orders.length} из {request.orderIds.length}</span>}
+    {!queue && <span className="picking-state" data-status={request.status}>{pickingStatusLabel(request)}</span>}
+    {request.mode === 'urgent' && request.status === 'sent' && <span className="picking-urgent">Срочная заявка</span>}
+    {missed && <span className="status order-alert"><CalendarX size={14} aria-hidden="true" />{missedAlert}</span>}
+  </button>;
+}
+
+export function DispatchQueue({ queue, day, query, onOpen }) {
+  if (!queue.count) return <div className="empty-state"><h3>{query.trim() ? 'Заявки не найдены' : 'Пока нет заявок в отгрузке'}</h3>
+    <p>{query.trim() ? 'Проверьте номер заказа, пометку, товар или количество.' : 'Оформить заявку можно в разделе «Можно отгружать».'}</p></div>;
+  return <div className="dispatch-queue">
+    {[[queue.pending, 'Ждут оператора'], [queue.planned, 'Запланированы']].map(([entries, title]) =>
+      entries.length > 0 && <section key={title} aria-label={title}>
+        <h3>{title} <span>· {entries.length}</span></h3>
+        {entries.map(({ request, orders }) => <PickingEntry key={request.id} request={request} orders={orders}
+          onOpen={onOpen} queue missed={missedPickup(request, day)} />)}
+      </section>)}
   </div>;
 }
 
-function PickingDetails({ request, orders, canDecide, onDecide, onOpen, run, busy, error }) {
+function PickingList({ requests, orders, onOpen }) {
+  return <div className="sheet-content picking-content">
+    {!requests.length && <p className="picking-empty">Заявок пока нет. Выберите готовые к выдаче заказы одного склада.</p>}
+    {requests.map(request => <PickingEntry key={request.id} request={request} onOpen={onOpen}
+      orders={request.orderIds.map(id => orders.get(id) || { id })} />)}
+  </div>;
+}
+
+function PickingDetails({ request, orders, day, canDecide, onDecide, onOpen, run, busy, error }) {
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState('');
   if (!request) return <div className="sheet-content"><p>Заявка недоступна.</p>
@@ -78,6 +103,8 @@ function PickingDetails({ request, orders, canDecide, onDecide, onOpen, run, bus
   return <div className="sheet-content picking-content">
     <div className="picking-state-line" aria-live="polite">
       <strong className="picking-state" data-status={request.status}>{pickingStatusLabel(request)}</strong>
+      {missedPickup(request, day) && request.orderIds.some(id => orders.get(id)?.status === readyStatus) &&
+        <span className="status order-alert"><CalendarX size={14} aria-hidden="true" />{missedAlert}</span>}
       {urgent && request.status === 'sent' && <p>Ждём подтверждения склада. Оператор может отказать в срочной отгрузке.</p>}
     </div>
     <dl className="picking-facts">
@@ -89,7 +116,7 @@ function PickingDetails({ request, orders, canDecide, onDecide, onOpen, run, bus
     {request.comment && <div className="picking-text"><h3>Комментарий к сборке</h3><p>{request.comment}</p></div>}
     {request.status === 'refused' && <div className="picking-text picking-refusal">
       <h3>Причина отказа</h3><p>{request.reason}</p>
-      <p>В разделе «Готов к выдаче» можно выбрать эти заказы и запросить другую дату.</p>
+      <p>В разделе «Можно отгружать» можно выбрать эти заказы и запросить другую дату.</p>
     </div>}
     {canDecide && request.status === 'sent' && <div className="picking-decisions">
       {!refusing && <>
@@ -117,7 +144,7 @@ function PickingDetails({ request, orders, canDecide, onDecide, onOpen, run, bus
   </div>;
 }
 
-function PickingSheet({ panel, onClose, requests, listRequests = requests, orders, canDecide, onCreate, onDecide, onOpen, report }) {
+function PickingSheet({ day, panel, onClose, requests, listRequests = requests, orders, canDecide, onCreate, onDecide, onOpen, report }) {
   const ref = useRef(null);
   const heading = useRef(null);
   const titleId = useId();
@@ -162,7 +189,7 @@ function PickingSheet({ panel, onClose, requests, listRequests = requests, order
       <button className="square-button" type="button" aria-label="Закрыть окно" onClick={close} disabled={busy}><X size={20} /></button></header>
     {panel.view === 'create' && <PickingForm panel={panel} orders={orderMap} report={report} onCreate={onCreate} run={run} busy={busy} error={error} />}
     {panel.view === 'list' && <PickingList requests={listRequests} orders={orderMap} onOpen={onOpen} />}
-    {panel.view === 'detail' && <PickingDetails key={panel.id} request={requests.find(row => row.id === panel.id)} orders={orderMap}
+    {panel.view === 'detail' && <PickingDetails day={day} key={panel.id} request={requests.find(row => row.id === panel.id)} orders={orderMap}
       canDecide={canDecide} onDecide={onDecide} onOpen={onOpen} run={run} busy={busy} error={error} />}
   </dialog>;
 }

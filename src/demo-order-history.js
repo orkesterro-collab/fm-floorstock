@@ -82,3 +82,38 @@ export function addDemoOrderHistory(state, today, warehouses) {
   addOrders(openCount, false);
   state.demoOrderHistoryVersion = 1;
 }
+
+// Match the original generated orders as well as their numbers before adding
+// example bookings to an existing demo cabinet.
+export function addDemoPickingHistory(state, today) {
+  if (state.demoOrderHistoryVersion !== 1) return;
+  const shop = 'p-101';
+  const examples = [
+    { status: 'sent', offset: 2, lines: [[2523, 'ЛМ-411', 'Коттедж «Липки», участок 207']] },
+    { status: 'sent', offset: 1, lines: [[2504, 'ПК-315', 'Объект мастерской № 258']] },
+    { status: 'accepted', offset: -1, lines: [[2521, 'ЛМ-417', 'Заказ салона № 244']] },
+    { status: 'accepted', offset: 0, lines: [[2507, 'ЛМ-426', 'ЖК «Сосны», кв. 68']] },
+    { status: 'accepted', offset: 3, lines: [[2502, 'ПК-301', 'Заказ салона № 223'], [2511, 'ЛМ-417', 'Объект мастерской № 126']] },
+  ];
+  const orders = new Map(state.orders.filter(order => order.shop === shop).map(order => [order.id, order]));
+  const booked = new Set(state.pickingRequests.filter(request => request.shop === shop).flatMap(request => request.orderIds));
+  for (const { status, offset, lines } of examples) {
+    const submitted = shiftDay(today, status === 'accepted' ? Math.min(-2, offset - 2) : -1);
+    const group = lines.map(([number, sku, reference]) => {
+      const order = orders.get('ФС-' + number);
+      if (order?.status === readyStatus && order.revision === 1 && order.items?.[0].sku === sku && order.reference === reference &&
+        !order.notes?.length && !order.draftToken && !order.inquiryId && !booked.has(order.id) && order.date <= submitted) return order;
+    });
+    if (group.some(order => !order || !order.warehouse || order.warehouse !== group[0]?.warehouse)) continue;
+    const first = group[0], id = 'demo-picking-' + first.id;
+    if (state.pickingRequests.some(request => request.id === id)) continue;
+    const accepted = status === 'accepted';
+    state.pickingRequests.push({
+      id, shop, warehouse: first.warehouse, orderIds: group.map(order => order.id),
+      date: shiftDay(today, offset), mode: 'planned', comment: '', status, author: first.seller,
+      createdAt: submitted + 'T07:30:00.000Z', decidedAt: accepted ? submitted + 'T08:05:00.000Z' : null,
+      decidedBy: accepted ? 'fs' : null, reason: '',
+    });
+  }
+  state.demoOrderHistoryVersion = 2;
+}

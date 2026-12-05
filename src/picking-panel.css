@@ -38,3 +38,12 @@
 .picking-list-title time, .picking-list-orders, .picking-urgent { font-size: .875rem; color: var(--muted); }
 .picking-list-orders { overflow-wrap: anywhere; }
 .picking-decisions { display: grid; gap: 8px; }
+.dispatch-queue, .dispatch-queue section { display: grid; gap: 6px; }
+.dispatch-queue { gap: 16px; }
+.dispatch-queue h3 { margin: 0 0 2px; font-size: .875rem; line-height: 1.3; }
+.dispatch-queue h3 > span { font-weight: 500; color: var(--muted); }
+.picking-list-title > span { color: var(--muted); font-size: .8125rem; }
+.picking-list-title time { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.picking-list-orders { display: grid; gap: 3px; }
+.picking-list-orders b { color: var(--ink); font-weight: 600; }
+.picking-list-entry .order-alert, .picking-state-line .order-alert { justify-self: start; }

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPicking, decidePicking, pickingMode, pickingStatusLabel, readyStatus } from '../src/picking.js';
+import { createPicking, decidePicking, dispatchView, pickingMode, pickingStatusLabel, readyStatus } from '../src/picking.js';
+
+import { dispatchFilter, missedAlert, orderFilterView, shippingAlert } from '../src/order-status.js';
+import { minskDay } from '../src/inquiries.js';
 
 const morning = new Date('2026-12-05T08:59:59.999Z');
 const noon = new Date('2026-12-05T09:00:00.000Z');
@@ -103,4 +106,58 @@ test('warehouse refusal of an urgent request unlocks all orders and a new date n
   assert.equal(later.status, 'sent');
   assert.deepEqual(state.pickingRequests.map(r => r.id), ['rq2', 'rq1']);
   assert.deepEqual(later.orderIds, row.orderIds);
+});
+
+test('a confirmed pickup becomes missed the next Minsk day, only for outstanding orders in its shop', () => {
+  const state = fixture();
+  const orders = state.orders.filter(order => order.shop === 'A');
+  for (const order of orders) Object.assign(order, { neededOn:'2026-12-01', shipBy:'2026-12-09' });
+  const pick = createPicking(state, partner, {...request, date:'2026-12-10'}, morning);
+  const day = time => minskDay(new Date(time));
+  function view(filter, date, query = '') {
+    const dispatch = dispatchView(state.orders, state.pickingRequests, 'A', query);
+    return orderFilterView(orders, query, filter, date, '', dispatch.byOrder);
+  }
+  assert.equal(view(missedAlert, '2026-12-11').alertCounts[missedAlert], 0);
+  assert.deepEqual(view(dispatchFilter, '2026-12-10').rows.map(order => order.id), ['1','2']);
+  assert.equal(view(readyStatus, '2026-12-10').readyCount, 2);
+  decidePicking(state, operator, accept, noon);
+  assert.equal(view(missedAlert, day('2026-12-10T20:59:59Z')).alertCounts[missedAlert], 0);
+  const late = view(missedAlert, day('2026-12-10T21:00:00Z'));
+  assert.deepEqual(late.rows.map(order => order.id), ['1','2']);
+  assert.equal(late.alertCounts[shippingAlert], orders.length);
+  assert.equal(dispatchView(state.orders, [pick], 'B').count, 0);
+  orders[0].status = 'Отгружен';
+  let queue = dispatchView(state.orders, [pick], 'A');
+  assert.equal(queue.count, 1);
+  assert.deepEqual(queue.planned[0].orders.map(order => order.id), ['2']);
+  assert.equal(view(missedAlert, '2026-12-11').alertCounts[missedAlert], 1);
+  orders[1].status = 'Отгружен';
+  queue = dispatchView(state.orders, [pick], 'A');
+  assert.equal(queue.count, 0);
+  assert.equal(view(missedAlert, '2026-12-11').alertCounts[missedAlert], 0);
+});
+
+test('the queue counts requests, respects scope and search, and orders scheduled pickups by date', () => {
+  const state = fixture();
+  const base = { shop: 'A', status: readyStatus, name: 'Дуб Светлый', qty: 21.6, seller: 'other' };
+  state.orders = ['a','b','c','d','e'].map(id => ({ ...base, id, reference: 'Квартира '+id }));
+  const requests = [
+    { id:'later', status:'accepted', orderIds:['a','b'], date:'2026-12-15' },
+    { id:'early', status:'accepted', orderIds:['c'], date:'2026-12-11' },
+    { id:'new', status:'sent', orderIds:['d'], date:'2026-12-20', author:'partner' },
+    { id:'first', status:'sent', orderIds:['e'], date:'2026-12-18', createdAt:'2026-12-01' },
+  ].map(row => ({author:'other', shop:'A', createdAt:'2026-12-03', ...row}));
+  state.orders[0].seller = 'partner';
+  const queue = (query = '', owner = '') => dispatchView(state.orders, requests, 'A', query, owner);
+  assert.deepEqual(queue().pending.map(entry => entry.request.id), ['first','new']);
+  assert.deepEqual(queue().planned.map(entry => entry.request.id), ['early','later']);
+  assert.equal(queue().count, 4);
+  assert.equal(queue('21,6').count, 4);
+  assert.equal(queue('Квартира b').count, 1);
+  assert.equal(queue('Другой товар').count, 0);
+  assert.equal(queue('', 'partner').count, 2);
+  requests[2].status = 'refused';
+  assert.equal(queue('', 'partner').count, 1);
+  assert.deepEqual(orderFilterView(state.orders, '', readyStatus, '2026-12-21', '', queue().byOrder).rows.map(order => order.id), ['d']);
 });

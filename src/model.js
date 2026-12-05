@@ -4,7 +4,7 @@ import { orderReference, quoteDraft } from './order-items.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
-import { addDemoOrderHistory } from './demo-order-history.js';
+import { addDemoOrderHistory, addDemoPickingHistory } from './demo-order-history.js';
 export const categories=['Обучение','Новости','Сертификаты'];
 export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],pickingRequests:[],plans:{},posts:[],feeds:{}});
@@ -132,7 +132,9 @@ export function updateDemoCatalogue(state) {
    }));
   }
  }
- addDemoOrderHistory(state, minskDay(), demoDispatchWarehouses);
+ const today = minskDay();
+ addDemoOrderHistory(state, today, demoDispatchWarehouses);
+ addDemoPickingHistory(state, today);
  return state;
 }
 export function demo(){

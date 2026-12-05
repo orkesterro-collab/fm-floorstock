@@ -6,11 +6,11 @@ import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import InquiryExample from './InquiryExample';
 import ReadyOrders from './ReadyOrders';
-import PickingPanel from './PickingPanel';
-import { createPicking, decidePicking, readyStatus } from './picking';
+import PickingPanel, { DispatchQueue } from './PickingPanel';
+import { createPicking, decidePicking, dispatchView, readyStatus } from './picking';
 import { demoWarehouseReport } from './warehouse-load';
 import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } from './inquiries';
-import { attentionLabels, isOpenOrder, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus, shippingAlert, validDate } from './order-status';
+import { attentionLabels, dispatchFilter, isOpenOrder, missedAlert, orderFilterView, orderStages, remainingPrepayment, sentStatus, shippedStatus, shippingAlert, validDate } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
@@ -35,9 +35,12 @@ const PAGES = {
 const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Обучение'];
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
+const DISPATCH_HASH = '#orders/dispatch';
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', [DISPATCH_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
 const isLogistHash = hash => hash === '#logist' || hash === '#logist/example';
-function orderHash(stage) { return stage === readyStatus ? READY_HASH : stage === shippedStatus ? ARCHIVE_HASH : '#orders'; }
+const stageHash = { [readyStatus]: READY_HASH, [shippedStatus]: ARCHIVE_HASH, [dispatchFilter]: DISPATCH_HASH };
+const orderHash = stage => stageHash[stage] || '#orders';
+const hashStage = hash => Object.keys(stageHash).find(stage => stageHash[stage] === hash) || '';
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
@@ -48,9 +51,9 @@ const validState = value => value && ['shops', 'people', 'stock', 'orders', 'pos
 function readState(fallback, saveHistory = false) {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    const needsHistory = !stored?.demoOrderHistoryVersion;
+    const previousVersion = stored?.demoOrderHistoryVersion;
     const state = validState(stored) ? updateDemoCatalogue(stored) : fallback;
-    if (saveHistory && needsHistory && state.demoOrderHistoryVersion) {
+    if (saveHistory && state.demoOrderHistoryVersion && state.demoOrderHistoryVersion !== previousVersion) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* Available for this visit. */ }
     }
     return state;
@@ -81,7 +84,8 @@ function OrderDeadline({ label, value, day, due = false }) {
   </dd></div>;
 }
 
-function OrderDetails({ order, day, admin, company, sellerName }) {
+function OrderDetails({ order, booking, day, admin, company, sellerName }) {
+  const stage = booking ? dispatchFilter : order.status;
   const editable = admin && orderStages.includes(order.status);
   const remaining = remainingPrepayment(order);
   const perItemTerms = order.prepayment == null && order.items?.some(line => line.prepayment != null);
@@ -90,6 +94,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
     ['Магазин', company], ['Продавец', sellerName], ['Дата заказа', dateLabel(order.date)],
     ['Клиенту к', validDate(order.neededOn) ? dateLabel(order.neededOn) : 'Не указано'],
     ['Вывезти до', validDate(order.shipBy) ? dateLabel(order.shipBy) : 'Не назначено'],
+    ...(booking ? [[booking.status === 'accepted' ? 'Подтверждённый вывоз' : 'Запрошен вывоз', dateLabel(booking.date)]] : []),
     ['Склад отгрузки', order.warehouse || 'Уточняется'],
     ...(order.status === shippedStatus && order.saleDate ? [['Дата отгрузки', dateLabel(order.saleDate)]] : []),
     ['Сумма', order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'],
@@ -108,7 +113,7 @@ function OrderDetails({ order, day, admin, company, sellerName }) {
     <div className="order-detail-title">
       {order.reference && <div className="order-detail-reference"><small>Номер или пометка партнёра</small><strong>{order.reference}</strong></div>}
       <OrderContents order={order} detailed showCosts={admin} />
-      <span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><AlertBadges labels={attentionLabels(order, day)} />
+      <span className="status order-stage"><OrderSymbol status={stage} />{stage}</span><AlertBadges labels={attentionLabels(order, day, booking)} />
       {order.status === sentStatus && <small className="secondary-text">Ожидает подтверждения Флорстока.</small>}
       {order.status === 'Принят' && <small className="secondary-text">Флорсток подтвердил условия заказа.</small>}
     </div>
@@ -146,9 +151,7 @@ export default function App() {
   const [month, setMonth] = useState(period());
   const [query, setQuery] = useState('');
   const [archiveQuery, setArchiveQuery] = useState('');
-  const [activeSort, setActiveSort] = useState('recent');
-  const [archiveSort, setArchiveSort] = useState('recent');
-  const [filter, setFilter] = useState(() => window.location.hash === READY_HASH ? readyStatus : window.location.hash === ARCHIVE_HASH ? shippedStatus : '');
+  const [filter, setFilter] = useState(() => hashStage(window.location.hash));
   const [materialKind, setMaterialKind] = useState('Обучение');
   const [orderDay, setOrderDay] = useState(today);
   const [modal, setModal] = useState(null);
@@ -217,8 +220,8 @@ export default function App() {
   const inArchive = filter === shippedStatus;
   const searchText = inArchive ? archiveQuery : query;
   const setSearchText = inArchive ? setArchiveQuery : setQuery;
-  const sort = inArchive ? archiveSort : activeSort;
-  const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery, sort);
+  const dispatch = dispatchView(companyOrders, pickingRequests, shopId, query, onlyMine ? user.id : '');
+  const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery, dispatch.byOrder);
   const accountPages = seller ? ['Баллы'] : ['Планы продаж', 'Команда', 'Баллы'];
   const navigation = logist ? ['Запросы'] : PRIMARY_PAGES;
   const materials = page === 'Обучение' ? state.posts.filter(post => !materialKind || post.kind === materialKind) : [];
@@ -276,7 +279,7 @@ export default function App() {
       setFilter(archiveOrigin.current);
       focusPageTitle();
     } else if (hash === ARCHIVE_HASH) go('Заказы', { orderStage: shippedStatus });
-    else if (hash === READY_HASH) go('Заказы', { orderStage: readyStatus });
+    else if (hashStage(hash)) go('Заказы', { orderStage: hashStage(hash) });
     else go(HASH_PAGES[hash] || 'Обзор');
   });
   useEffect(() => {
@@ -384,17 +387,21 @@ export default function App() {
       return <Empty title="Текущих заказов пока нет" />;
     }
     return <div className="order-list">{rows.map(order => {
-      const labels = attentionLabels(order, orderDay);
+      const booking = dispatch.byOrder.get(order.id);
+      const stage = booking ? dispatchFilter : order.status;
+      const labels = attentionLabels(order, orderDay, booking);
       const owner = onlyMine ? '' : personName(order.seller);
       const date = inArchive ? order.saleDate : order.date;
       return <article className="order-card" key={`${order.shop}/${order.id}`}>
         <div className="order-card-top">{getPickingControls?.(order)}<button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
-          aria-label={['Заказ ' + order.id, order.reference, order.status, ...labels, owner].filter(Boolean).join(', ')}>
+          aria-label={['Заказ ' + order.id, order.reference, stage, ...labels, owner].filter(Boolean).join(', ')}>
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> · {order.reference}</span>}
         </button></div>
         <dl className="order-deadlines">
           <OrderDeadline label="Клиенту к" value={order.neededOn} day={orderDay} />
           <OrderDeadline label="Вывезти до" value={order.shipBy} day={orderDay} due={labels.includes(shippingAlert)} />
+          {booking && <OrderDeadline label={booking.status === 'accepted' ? 'Вывоз на' : 'Запрошен вывоз'} value={booking.date}
+            day={orderDay} due={labels.includes(missedAlert)} />}
         </dl>
         <OrderContents order={order} />
         <div className="order-meta">
@@ -403,7 +410,7 @@ export default function App() {
           {validDate(date) && <time dateTime={date} title={(inArchive ? 'Дата отгрузки ' : 'Дата заказа ') + dateLabel(date)}>
             {inArchive ? 'Отгружен ' : 'от '}{cardDate(date, orderDay)}</time>}
         </div>
-        <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={order.status} />{order.status}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
+        <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={stage} />{stage}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
         <AlertBadges labels={labels} />
       </article>;
     })}</div>;
@@ -487,11 +494,12 @@ export default function App() {
             onChange={event => setSearchText(event.target.value)} placeholder={inArchive ? 'Поиск в архиве отгрузок' : 'Номер, пометка, товар, метраж'} />
           {searchText && <button aria-label="Очистить поиск" onClick={() => setSearchText('')}><X size={18} /></button>}</label>
           <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined}
-            sort={sort} onSort={inArchive ? setArchiveSort : setActiveSort} />
+            dispatchCount={dispatch.count} />
         </div>
         {list.active === readyStatus
           ? <ReadyOrders key={JSON.stringify([shopId, user.id])} rows={list.rows} requests={pickingRequests} canCreate={partner}
-              groupByWarehouse={sort === 'recent'} renderCards={orderCards} onOpen={openPicking} />
+              renderCards={orderCards} onOpen={openPicking} />
+          : list.active === dispatchFilter ? <DispatchQueue queue={dispatch} day={orderDay} query={query} onOpen={openPicking} />
           : orderCards(list.rows)}
         {!inArchive && <a className="order-archive-link" href={ARCHIVE_HASH}>
           <Archive size={18} aria-hidden="true" />Архив отгрузок<ChevronRight size={16} aria-hidden="true" />
@@ -532,7 +540,7 @@ export default function App() {
         <div aria-hidden="true" className="paper-vignette" data-page={page} />}
     </main>
     {inquiryPanel && <InquirySheet panel={inquiryPanel} product={inquiryProduct} onClose={() => setInquiryPanel(null)} onSubmit={submitInquiry} />}
-    {pickingPanel && <PickingPanel panel={pickingPanel} shop={shopId} requests={pickingRequests} listRequests={listPicking} orders={companyOrders}
+    {pickingPanel && <PickingPanel day={orderDay} panel={pickingPanel} shop={shopId} requests={pickingRequests} listRequests={listPicking} orders={companyOrders}
       canDecide={admin} onClose={() => setPickingPanel(null)} onOpen={openPicking} onCreate={submitPicking} onDecide={reviewPicking}
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
@@ -562,7 +570,7 @@ export default function App() {
             </button>;
           })}</div><p className="form-note">Демонстрационные профили.</p></div>
           : <form className="sheet-content" onSubmit={submit}>
-                {modal === 'Заказ' && <OrderDetails order={selected} day={orderDay} admin={admin} company={company} sellerName={personName(selected.seller)} />}
+                {modal === 'Заказ' && <OrderDetails order={selected} booking={dispatch.byOrder.get(selected.id)} day={orderDay} admin={admin} company={company} sellerName={personName(selected.seller)} />}
                 {modal === 'План на месяц' && <><Field label="Месяц"><input type="month" name="month" defaultValue={month} required /></Field><Field label="План продаж, BYN"><input type="number" inputMode="decimal" name="amount" min="0" max="1000000000" step="0.01" defaultValue={target || ''} required /></Field></>}
                 {modal === 'Приглашение' && <><Field label="Имя сотрудника"><input name="name" autoComplete="off" maxLength={160} placeholder="Имя и фамилия" required /></Field><Field label="Email сотрудника"><input type="email" name="email" inputMode="email" autoComplete="off" maxLength={160} placeholder="name@example.com" required /></Field><Field label="Роль"><Select name="role"><option value="seller">Продавец</option>{admin && <option value="director">Директор магазина</option>}</Select></Field><div className="info-card"><Info size={18} /><p>Будет создано демо-приглашение. Письмо на этот адрес не отправляется.</p></div></>}
                 {modal === 'Новый магазин' && <><Field label="Название магазина"><input name="name" maxLength={160} required /></Field><Field label="Код партнёра из 1С" hint="Латинские буквы, цифры, дефис или подчёркивание"><input name="id" autoCapitalize="none" autoComplete="off" pattern="[A-Za-z0-9_-]+" maxLength={160} required /></Field></>}

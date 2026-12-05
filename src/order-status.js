@@ -7,7 +7,9 @@ export const openStages = [sentStatus, 'Принят', readyStatus];
 export const orderStages = [...openStages, shippedStatus];
 export const paymentAlert = 'Требует оплаты';
 export const shippingAlert = 'Требует отгрузки';
-export const orderAlerts = [paymentAlert, shippingAlert];
+export const missedAlert = 'Срыв отгрузки';
+export const dispatchFilter = 'В отгрузке';
+export const orderAlerts = [paymentAlert, shippingAlert, missedAlert];
 
 export const normalizeOrderStage = stage => stage === 'Комплектуется' ? 'Принят' : stage;
 export const isOpenOrder = order => openStages.includes(order.status);
@@ -33,24 +35,31 @@ export function remainingPrepayment(order) {
   return Math.max(0, requiredCents - paidCents) / 100;
 }
 
-export function attentionLabels(order, day) {
+export function missedPickup(request, day) {
+  return request?.status === 'accepted' && validDate(request.date) && request.date < day;
+}
+
+export function attentionLabels(order, day, booking) {
   if (!isOpenOrder(order) || order.status === sentStatus) return [];
   const labels = [];
   if (remainingPrepayment(order) > 0) labels.push(paymentAlert);
   if (order.shipBy && order.shipBy <= day) labels.push(shippingAlert);
+  if (order.status === readyStatus && missedPickup(booking, day)) labels.push(missedAlert);
   return labels;
 }
 
-export function matchesOrderFilter(order, filter, day) {
+export function matchesOrderFilter(order, filter, day, booking) {
   if (filter === shippedStatus) {
     return order.status === shippedStatus && validDate(order.saleDate) && order.saleDate.slice(0, 4) === day.slice(0, 4);
   }
-  return order.status !== shippedStatus && (!filter || order.status === filter || attentionLabels(order, day).includes(filter));
+  if (filter === readyStatus) return order.status === readyStatus && !booking;
+  if (filter === dispatchFilter) return order.status === readyStatus && Boolean(booking);
+  return order.status !== shippedStatus && (!filter || order.status === filter || attentionLabels(order, day, booking).includes(filter));
 }
 
 const searchText = text => text.toLocaleLowerCase('ru').replace(/(\d)[.,](?=\d)/g, '$1,');
 
-function searchOrders(orders, query) {
+export function searchOrders(orders, query) {
   const words = searchText(query).trim().split(/\s+/).filter(Boolean);
   return words.length ? orders.filter(order => {
     const text = searchText([order.id, order.reference, ...orderItems(order).flatMap(line =>
@@ -59,30 +68,20 @@ function searchOrders(orders, query) {
   }) : orders;
 }
 
-function sortByDeadline(rows, field) {
-  if (field !== 'neededOn' && field !== 'shipBy') return rows;
-  // Stable ties retain the original list order. ISO dates sort before the missing-date key.
-  const key = row => validDate(row[field]) ? row[field] : '\uffff';
-  return rows.sort((a, b) => {
-    const first = key(a), second = key(b);
-    return first < second ? -1 : first > second ? 1 : 0;
-  });
-}
-
-export function orderFilterView(orders, currentQuery, selected, day, archiveQuery = currentQuery, sort = 'recent') {
+export function orderFilterView(orders, currentQuery, selected, day, archiveQuery = currentQuery, bookings = new Map()) {
   const found = searchOrders(orders.filter(order => order.status !== shippedStatus), currentQuery);
   const alertCounts = Object.fromEntries(orderAlerts.map(label => [label, 0]));
   for (const order of found) {
-    for (const label of attentionLabels(order, day)) alertCounts[label]++;
+    for (const label of attentionLabels(order, day, bookings.get(order.id))) alertCounts[label]++;
   }
   if (selected === shippedStatus) {
     const year = day.slice(0, 4);
     const shipments = orders.filter(order => matchesOrderFilter(order, shippedStatus, day));
     const rows = searchOrders(shipments, archiveQuery).sort((a, b) =>
       b.saleDate.localeCompare(a.saleDate) || b.id.localeCompare(a.id));
-    return { active: shippedStatus, archiveYear: year, alertCounts, rows: sortByDeadline(rows, sort) };
+    return { active: shippedStatus, archiveYear: year, alertCounts, rows };
   }
   const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
-  return { active, alertCounts, readyCount: found.filter(order => order.status === readyStatus).length,
-    rows: sortByDeadline(found.filter(order => matchesOrderFilter(order, active, day)), sort) };
+  return { active, alertCounts, readyCount: found.filter(order => matchesOrderFilter(order, readyStatus, day, bookings.get(order.id))).length,
+    rows: found.filter(order => matchesOrderFilter(order, active, day, bookings.get(order.id))) };
 }
