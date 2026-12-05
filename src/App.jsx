@@ -14,6 +14,7 @@ import { attentionLabels, dispatchFilter, isOpenOrder, orderFilterView, orderSta
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
+import useOrderSheet from './useOrderSheet';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderItems, orderPrice, quoteDraft } from './order-items';
 import { dayMonth } from './stock-view';
@@ -195,6 +196,9 @@ export default function App() {
     else { if (element.open) element.close(); document.body.classList.remove('sheet-open'); }
     return () => document.body.classList.remove('sheet-open');
   }, [modal]);
+  function finishClose() { setModal(null); setError(''); }
+  const orderOpen = modal === 'Заказ';
+  const dismissOrder = useOrderSheet(dialog, orderOpen, busy, finishClose);
   const logist = profile.role === 'logist', admin = profile.role === 'admin';
   const user = admin || logist ? { id: logist ? 'logist' : 'fs', name: ROLES[profile.role], role: profile.role, shop: '' }
     : sample.people.find(person => person.id === profile.id && person.shop === profile.shop && !person.pending)
@@ -302,7 +306,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', follow);
   }, []);
   function openModal(name, item) { setError(''); if (item) setSelected(item); setModal(name); }
-  function closeModal() { if (!busy) { setModal(null); setError(''); } }
+  function closeModal() {
+    if (busy) return;
+    if (orderOpen) dismissOrder();
+    else finishClose();
+  }
   function persist(next) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { throw new Error('Браузер не смог сохранить изменения. Проверьте доступное место и настройки хранения.'); } setSample(next); }
   function mutate(edit) {
     const write = () => { const fresh = structuredClone(readState(sample)); const result = edit(fresh); persist(fresh); return result; };
@@ -574,8 +582,10 @@ export default function App() {
         </button>;
       })}
     </nav>
-    <dialog ref={dialog} className={modal === 'Заказ' ? 'bottom-sheet order-sheet' : 'bottom-sheet'} aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
-      {modal && <>{modal !== 'Заказ' && <div className="sheet-grip" aria-hidden="true" />}<div className="sheet-heading"><h2 id="sheet-title">{modalTitle}
+    <dialog ref={dialog} className={orderOpen ? 'bottom-sheet order-sheet' : 'bottom-sheet'} aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
+      {modal && <>{!orderOpen && <div className="sheet-grip" aria-hidden="true" />}<div className="sheet-heading">
+        {orderOpen && <span className="sheet-grip" aria-hidden="true" />}
+        <h2 id="sheet-title">{modalTitle}
         {modal === 'Заказ' && selected.reference && <small className="order-sheet-reference"><span className="visually-hidden">Пометка партнёра. </span>{selected.reference}</small>}
       </h2><button className="square-button" autoFocus aria-label="Закрыть окно" disabled={busy} onClick={closeModal}><X size={22} /></button></div>
         {conditionOpen ? <div className="sheet-content"><PartnerConditionsDetails conditions={activeShop?.conditions} termId={selected.id} /></div>
