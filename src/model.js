@@ -4,7 +4,7 @@ import { orderReference, quoteDraft } from './order-items.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
-export const categories=['Новости','Обучение','Сертификаты'];
+export const categories=['Обучение','Новости','Сертификаты'];
 export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],pickingRequests:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);

@@ -1,7 +1,7 @@
 {
   "app": "fm-floorstock",
   "version": "1.0.0",
-  "build": "3b8b3d83bf25fb328824ae3090b692836d117898d12b338124dd22ce34b20b6f",
+  "build": "cc3ed0ca1edc2a1e40351cae001e1b6dd6da90ca04b72f7068573b4701144ac6",
   "mode": "demo",
   "layout": "mobile"
 }

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, MoreHorizontal, X, Plus, Search, Truck, Check, Building2, Info, RefreshCw, FileText, LogIn, MessageSquare } from 'lucide-react';
+import { LayoutDashboard, Layers, Package, Target, Users, BookOpen, Coins, ChevronRight, ChevronDown, CalendarDays, X, Plus, Search, Truck, Check, Info, FileText, MessageSquare } from 'lucide-react';
 import { demo, demoId, demoDispatchWarehouses, updateDemoCatalogue, visible, apply, placeDraftOrder, period, monthLabel, money, totals, categories } from './model';
 import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
@@ -26,13 +26,13 @@ const CONDITIONS_PAGE = 'Условия партнёра';
 const PAGES = {
   'Обзор': ['Обзор', LayoutDashboard], 'Остатки': ['Остатки покрытий', Layers], 'Заказы': ['Заказы', Package],
   'Планы продаж': ['План продаж', Target], 'Команда': ['Команда магазина', Users], 'Баллы': ['Баллы за продажи', Coins],
-  'Материалы': ['Материалы партнёра', BookOpen], 'Ещё': ['Ваш кабинет', MoreHorizontal],
+  'Обучение': ['Обучение', BookOpen],
   'Запросы': ['Мои запросы', MessageSquare], [CONDITIONS_PAGE]: [CONDITIONS_PAGE, FileText],
 };
-const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Ещё'];
+const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Обучение'];
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#logist': 'Запросы', '#conditions': CONDITIONS_PAGE };
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', '#requests': 'Запросы', '#logist': 'Запросы', '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
 function orderHash(stage) { return stage === readyStatus ? READY_HASH : stage === shippedStatus ? ARCHIVE_HASH : '#orders'; }
 const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
@@ -122,6 +122,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [archiveQuery, setArchiveQuery] = useState('');
   const [filter, setFilter] = useState(() => window.location.hash === READY_HASH ? readyStatus : window.location.hash === ARCHIVE_HASH ? shippedStatus : '');
+  const [materialKind, setMaterialKind] = useState('Обучение');
   const [orderDay, setOrderDay] = useState(today);
   const [modal, setModal] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -184,9 +185,9 @@ export default function App() {
   const searchText = inArchive ? archiveQuery : query;
   const setSearchText = inArchive ? setArchiveQuery : setQuery;
   const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery);
-  const morePages = logist ? ['Запросы'] : ['Планы продаж', 'Команда', 'Баллы', 'Материалы'].filter(name => !seller || !['Планы продаж', 'Команда'].includes(name));
-  const navigation = logist ? ['Запросы', 'Ещё'] : PRIMARY_PAGES;
-  const activeNav = morePages.includes(page) && !navigation.includes(page) ? 'Ещё' : page;
+  const accountPages = seller ? ['Баллы'] : ['Планы продаж', 'Команда', 'Баллы'];
+  const navigation = logist ? ['Запросы'] : PRIMARY_PAGES;
+  const materials = page === 'Обучение' ? state.posts.filter(post => !materialKind || post.kind === materialKind) : [];
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
   const inquiryBadgeCount = partner
     ? inquiries.reduce((count, row) => count + unreadReplyCount(row, user), 0)
@@ -201,9 +202,10 @@ export default function App() {
 
   function go(nextPage, { nextRole = role, orderStage = '' } = {}) {
     setPickingPanel(null);
-    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': nextRole === 'logist' ? 'logist' : 'requests', [CONDITIONS_PAGE]: 'conditions' };
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': nextRole === 'logist' ? 'logist' : 'requests', 'Обучение': 'training', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
+    if (nextPage === 'Обучение') setMaterialKind('Обучение');
     window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
   }
@@ -308,7 +310,9 @@ export default function App() {
         if (modal === 'Заказ' && latest.orders.find(row => row.shop === shopId && row.id === selected.id)?.revision !== selected.revision) throw new Error('Заказ изменился. Откройте его ещё раз.');
         if (modal === 'Новый заказ' && latest.orders.some(row => row.shop === shopId && row.id === action.order.id)) throw new Error('Такой номер заказа уже используется.');
         apply(latest, user, action);
-      }); setModal(null); setNotice(modal === 'Приглашение' ? 'Приглашение добавлено в демо. Письмо не отправлено.' : 'Сохранено в демо-кабинете');
+      });
+      if (modal === 'Публикация') setMaterialKind(values.kind);
+      setModal(null); setNotice(modal === 'Приглашение' ? 'Приглашение добавлено в демо. Письмо не отправлено.' : 'Сохранено в демо-кабинете');
     } catch (failure) { setError(failure.message || 'Не удалось сохранить изменения.'); } finally { setBusy(false); }
   }
   function changeProfile(account) {
@@ -320,7 +324,6 @@ export default function App() {
     setShop(account.shop || shopId || 'p-101'); setSelected(null); setModal(null); setNotice('');
     go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
   }
-  function resetDemo() { try { const fresh = demo(); persist(fresh); changeProfile(fresh.people.find(person => person.id === 'boss')); setMonth(period()); setNotice('Демонстрационные данные восстановлены'); } catch (failure) { setError(failure.message); } }
   function orderCards(rows, getPickingControls) {
     if (!rows.length) {
       if (inArchive) {
@@ -374,12 +377,27 @@ export default function App() {
     </header>
     <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
       {(page === 'Обзор' || ordersPage) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
-      {page === CONDITIONS_PAGE && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
+      {(page === CONDITIONS_PAGE || accountPages.includes(page)) && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {page === 'Запросы' && <h1 className="page-heading" ref={titleRef} tabIndex={-1}>{partner ? 'Запросы' : 'Входящие запросы'}</h1>}
       {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
+        <section className="card overview-account" aria-label="Профиль и разделы обзора">
+          <button type="button" className="profile-card" aria-haspopup="dialog" onClick={() => openModal('Профиль')}>
+            <span className="person-avatar" aria-hidden="true">{initials(user.name)}</span>
+            <span><strong>{user.name}</strong><small>{ROLES[role]}</small></span>
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
+          <nav className="overview-shortcuts" aria-label="Разделы обзора">
+            {accountPages.map(name => {
+              const Icon = PAGES[name][1];
+              return <button key={name} type="button" onClick={() => go(name)}>
+                <Icon size={18} aria-hidden="true" />{name}
+              </button>;
+            })}
+          </nav>
+        </section>
         <PartnerConditions key={shopId} conditions={activeShop?.conditions} onOpenCondition={term => openModal('Условие партнёра', term)} />
         <button className="metric-card overview-orders" onClick={() => go('Заказы')}>
           <span className="metric-label"><Package size={19} />В работе</span>
@@ -426,16 +444,19 @@ export default function App() {
         <div className="points-list">{sold.filter(order => order.seller).map(order => <button className="card point-row" key={order.id} onClick={() => openModal('Заказ', order)}><span><strong>{order.id}</strong><span>{personName(order.seller)}</span><small>{money(order.amount)} BYN · {dateLabel(order.saleDate)}</small></span><strong className="point-value">+{Math.floor(order.amount / 100)}</strong></button>)}</div>
         {!sold.some(order => order.seller) && <Empty icon={Coins} title="Начислений пока нет" text="Баллы появятся после отгрузки заказов." />}
       </>}
-      {page === 'Материалы' && <>
-        {admin && <button className="primary-button page-action" onClick={() => openModal('Публикация')}><Plus size={19} />Добавить материал</button>}<div className="material-filters" aria-label="Раздел материалов">{['', ...categories].map(kind => <button key={kind} aria-pressed={filter === kind} className={filter === kind ? 'selected' : ''} onClick={() => setFilter(kind)}>{kind || 'Все'}</button>)}</div>
-        <div className="material-list">{state.posts.filter(post => !filter || post.kind === filter).map(post => <article className="card material-card" key={post.id}><div className="material-meta"><span>{post.kind}</span><time dateTime={post.date}>{dateLabel(post.date)}</time></div><h2>{post.title}</h2><p>{post.body}</p>{post.url && <a className="material-link" href={post.url} target="_blank" rel="noopener noreferrer"><FileText size={18} />Открыть материал</a>}</article>)}</div>
-        {!state.posts.some(post => !filter || post.kind === filter) && <Empty icon={BookOpen} title="Материалов пока нет" text="Здесь появятся публикации выбранного раздела." />}
-      </>}
-      {page === 'Ещё' && <>
-        <button className="card profile-card" onClick={() => openModal('Профиль')}><span className="person-avatar">{initials(user.name)}</span><span><strong>{user.name}</strong><small>{ROLES[role]}</small></span><ChevronRight size={20} /></button>
-        <div className="card more-menu">{morePages.map(name => { const Icon = PAGES[name][1]; return <button key={name} onClick={() => go(name)}><span className="menu-icon"><Icon size={21} /></span><span>{name}</span><ChevronRight size={19} /></button>; })}</div>
-        <div className="card more-menu secondary-menu"><button onClick={() => openModal('Рабочий доступ')}><span className="menu-icon"><LogIn size={21} /></span><span>Рабочий доступ</span><ChevronRight size={19} /></button><button onClick={() => openModal('Сбросить демонстрацию')}><span className="menu-icon"><RefreshCw size={20} /></span><span>Сбросить демо</span><ChevronRight size={19} /></button></div>
-        <p className="page-note">Мобильный кабинет Флорсток.<br />Демонстрационные данные — только для знакомства с возможностями.</p>
+      {page === 'Обучение' && <>
+        {admin && <button className="primary-button page-action" onClick={() => openModal('Публикация')}><Plus size={19} />Добавить материал</button>}
+        <div className="material-filters" role="group" aria-label="Раздел обучения">
+          {[...categories, ''].map(kind => <button key={kind} type="button" aria-pressed={materialKind === kind}
+            className={materialKind === kind ? 'selected' : ''} onClick={() => setMaterialKind(kind)}>
+            {kind === 'Обучение' ? 'Уроки' : kind || 'Все'}
+          </button>)}
+        </div>
+        {materials.length ? <div className="material-list">{materials.map(post => <article className="card material-card" key={post.id}>
+          <div className="material-meta"><span>{post.kind}</span><time dateTime={post.date}>{dateLabel(post.date)}</time></div>
+          <h2>{post.title}</h2><p>{post.body}</p>
+          {post.url && <a className="material-link" href={post.url} target="_blank" rel="noopener noreferrer"><FileText size={18} />Открыть материал</a>}
+        </article>)}</div> : <Empty icon={BookOpen} title={materialKind === 'Обучение' ? 'Уроков пока нет' : 'Материалов пока нет'} />}
       </>}
       {['Остатки', 'Баллы', 'Планы продаж'].includes(page) &&
         <div aria-hidden="true" className="paper-vignette" data-page={page} />}
@@ -449,7 +470,7 @@ export default function App() {
     <nav className={logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
       {navigation.map(name => {
         const Icon = PAGES[name][1];
-        const active = activeNav === name;
+        const active = page === name;
         const requests = name === 'Запросы';
         const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
         const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
@@ -469,15 +490,13 @@ export default function App() {
             return <button type="button" key={JSON.stringify([account.shop, account.id])} className={active ? 'role-option chosen' : 'role-option'} onClick={() => changeProfile(account)}>
               <span><strong>{account.name}</strong><small>{account.detail || [ROLES[account.role], sample.shops.find(item => item.id === account.shop)?.name].filter(Boolean).join(' · ')}</small></span>{active && <Check size={21} aria-hidden="true" />}
             </button>;
-          })}</div><p className="form-note">Демонстрационные профили.</p><button className="secondary-button" onClick={() => openModal('Рабочий доступ')}><LogIn size={19} />Рабочий доступ</button></div>
-          : modal === 'Рабочий доступ' ? <div className="sheet-content"><span className="access-icon"><Building2 size={30} /></span><h3>Пока знакомимся с кабинетом</h3><p className="sheet-description">Здесь можно проверить мобильные экраны, роли и действия на примерах. Остатки и заказы не связаны с реальной 1С.</p><p className="sheet-description">Рабочие аккаунты партнёров и обмен с 1С нужно подключить отдельно. Данные, которые вы меняете сейчас, сохраняются только в этом браузере.</p><button className="primary-button" onClick={closeModal}>Продолжить просмотр</button></div>
-            : modal === 'Сбросить демонстрацию' ? <div className="sheet-content"><p className="sheet-description">Восстановить исходные примеры? Ваши изменения заказов, запросов, планов, остатков и команды в этом браузере будут удалены.</p>{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" onClick={resetDemo}>Восстановить примеры</button><button className="secondary-button" onClick={closeModal}>Отмена</button></div>
-              : <form className="sheet-content" onSubmit={submit}>
+          })}</div><p className="form-note">Демонстрационные профили.</p></div>
+          : <form className="sheet-content" onSubmit={submit}>
                 {modal === 'Заказ' && <OrderDetails order={selected} day={orderDay} admin={admin} company={company} sellerName={personName(selected.seller)} />}
                 {modal === 'План на месяц' && <><Field label="Месяц"><input type="month" name="month" defaultValue={month} required /></Field><Field label="План продаж, BYN"><input type="number" inputMode="decimal" name="amount" min="0" max="1000000000" step="0.01" defaultValue={target || ''} required /></Field></>}
                 {modal === 'Приглашение' && <><Field label="Имя сотрудника"><input name="name" autoComplete="off" maxLength={160} placeholder="Имя и фамилия" required /></Field><Field label="Email сотрудника"><input type="email" name="email" inputMode="email" autoComplete="off" maxLength={160} placeholder="name@example.com" required /></Field><Field label="Роль"><Select name="role"><option value="seller">Продавец</option>{admin && <option value="director">Директор магазина</option>}</Select></Field><div className="info-card"><Info size={18} /><p>Будет создано демо-приглашение. Письмо на этот адрес не отправляется.</p></div></>}
                 {modal === 'Новый магазин' && <><Field label="Название магазина"><input name="name" maxLength={160} required /></Field><Field label="Код партнёра из 1С" hint="Латинские буквы, цифры, дефис или подчёркивание"><input name="id" autoCapitalize="none" autoComplete="off" pattern="[A-Za-z0-9_-]+" maxLength={160} required /></Field></>}
-                {modal === 'Публикация' && <><Field label="Раздел"><Select name="kind">{categories.map(kind => <option key={kind}>{kind}</option>)}</Select></Field><Field label="Заголовок"><input name="title" maxLength={160} required /></Field><Field label="Текст"><textarea name="body" rows={4} maxLength={10000} required /></Field><Field label="Ссылка на документ или урок" hint="Для сертификата ссылка обязательна"><input type="url" name="url" inputMode="url" placeholder="https://" /></Field></>}
+                {modal === 'Публикация' && <><Field label="Раздел"><Select name="kind" defaultValue={materialKind || 'Обучение'}>{categories.map(kind => <option key={kind}>{kind}</option>)}</Select></Field><Field label="Заголовок"><input name="title" maxLength={160} required /></Field><Field label="Текст"><textarea name="body" rows={4} maxLength={10000} required /></Field><Field label="Ссылка на документ или урок" hint="Для сертификата ссылка обязательна"><input type="url" name="url" inputMode="url" placeholder="https://" /></Field></>}
                 {modal === 'Импорт остатков' && <><Field label="Название поставщика"><input name="source" maxLength={140} placeholder="Например, Север" required /></Field><Field label="CSV-файл в UTF-8"><input className="file-input" type="file" name="file" accept=".csv,text/csv" required /></Field><p className="sheet-description">Колонки: <code>sku;name;qty;type;price</code>. Первые три обязательны. Количество — в м². Импорт заменит остатки этого поставщика в демо.</p><a className="download-link" download="supplier-example.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent('\uFEFFsku;name;qty;type;price\nEV-101;Дуб Вирдия светлый;48,5;Ламинат;67')}`}><FileText size={18} />Скачать пример CSV</a></>}
                 {modal === 'Новый заказ' && <>
                   <Field label="Номер заказа"><input name="id" maxLength={160} defaultValue={`ФС-${Date.now().toString().slice(-7)}`} required /></Field>

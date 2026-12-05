@@ -36,6 +36,27 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.overview-account { margin-bottom: 18px; }
+.overview-account .profile-card { padding: 12px 15px; margin: 0; border-radius: 16px 16px 0 0; }
+.overview-shortcuts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.overview-shortcuts button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 7px 3px;
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.overview-shortcuts button + button { border-inline-start: 1px solid var(--line); }
 .overview-orders {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

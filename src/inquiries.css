@@ -31,5 +31,5 @@
 .inquiry-filters button[aria-pressed=true] { background: #393939; border-color: #393939; color: #fff; }
 .inquiry-filters span { font-variant-numeric: tabular-nums; }
 .toast .toast-action { color: inherit; text-decoration: underline; font-weight: 650; padding: 4px; }
-.bottom-nav.logistics-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bottom-nav.logistics-nav { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 340px) { .inquiry-fields { grid-template-columns: minmax(0, 1fr); } }
