@@ -1,19 +1,39 @@
 import { canSeeInquiry, minskDay } from './inquiries.js';
-import { normalizeOrderStage, orderStages, sentStatus, validDate } from './order-status.js';
-import { orderReference, quoteDraft } from './order-items.js';
+import { awaitsCancellation, cancelledStatus, isOpenOrder, normalizeOrderStage, orderStages, sentStatus, shippedStatus, validDate } from './order-status.js';
+import { orderItems, orderReference, quoteDraft } from './order-items.js';
+import { localSource, stockForDisplay } from './stock-view.js';
+import { fulfillment } from './pack-quantity.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
 import { productResources } from './product-resources.js';
 import { addDemoBrandSales } from './demo-brand-sales.js';
 import { recordSalesTransition } from './brand-sales.js';
-import { addDemoOrderHistory, addDemoPickingHistory } from './demo-order-history.js';
+import { addDemoOrderHistory, addDemoPickingHistory, addDemoSupplyTerms } from './demo-order-history.js';
 export const categories=['Обучение','Новости','Сертификаты'];
 export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
 export const empty=()=>({shops:[],people:[],stock:[],orders:[],inquiries:[],pickingRequests:[],plans:{},posts:[],feeds:{}});
 export const period=(d=new Date())=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'}).format(d).slice(0,7);
 export const monthLabel=m=>new Date(m+'-15T12:00:00').toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','');
 export const money=n=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+
+// The feed is a baseline. Only allocations made by this demo are applied to it.
+function stockWithReservations(state) {
+ const bySku = new Map();
+ for (const order of state.orders) {
+  if ((!order.draftToken && !order.localReservation) || (!isOpenOrder(order) && order.status !== shippedStatus)) continue;
+  for (const line of orderItems(order)) {
+   const warehouse = line.reserveWarehouse || line.warehouse;
+   if (line.source !== localSource || !(line.stockQty > 0) || !warehouse) continue;
+   if (!bySku.has(line.sku)) bySku.set(line.sku, new Map());
+   const warehouses = bySku.get(line.sku);
+   const allocated = warehouses.get(warehouse) || { reserved:0, shipped:0 };
+   allocated[order.status === shippedStatus ? 'shipped' : 'reserved'] += line.stockQty;
+   warehouses.set(warehouse, allocated);
+  }
+ }
+ return state.stock.map(row => row.source === localSource && bySku.has(row.sku) ? {...row, localAllocations:bySku.get(row.sku)} : row);
+}
 const demoProducts=[['EV-101','Дуб Вирдия светлый','Ламинат',248.6,67],['PP-208','Дуб натуральный','Паркет',146.5,108],['AF-304','Дуб Лаунж','Винил',92,79],['EV-115','Дуб дымчатый','Ламинат',318,68],['PP-220','Дуб жемчужный','Паркет',86.5,110],['AF-312','Травертин светлый','Винил',116,76]];
 const soldExamples=[3850,5260,4480,6720,3150,5120,4820,3920,1940];
 const demoOrderAmounts=[...soldExamples,3250,2400,4260,1860];
@@ -136,7 +156,16 @@ export function updateDemoCatalogue(state) {
   }
  }
  const today = minskDay();
+ for (const [index, supplyType] of [[9,'Складской'], [10,'Складской'], [12,'Заказной']]) {
+  const [sku, name] = demoProducts[index % demoProducts.length];
+  const original = state.orders.find(row => row.id === 'ФС-' + (2401 + index) && row.shop === 'p-101' && row.revision === 1 &&
+   row.sku === sku && row.name === name && row.amount === demoOrderAmounts[index] && row.qty === demoOrderQuantities[index] &&
+   !row.items && !row.draftToken && !row.inquiryId && !Object.hasOwn(row, 'supplyType'));
+  if (original) Object.assign(original, { supplyType, source:localSource, paidAmount:original.paidAmount ?? 0,
+   stockQty:supplyType === 'Складской' ? original.qty : 0, factoryQty:supplyType === 'Заказной' ? original.qty : 0 });
+ }
  addDemoOrderHistory(state, today, demoDispatchWarehouses);
+ addDemoSupplyTerms(state);
  addDemoPickingHistory(state, today);
  addDemoBrandSales(state, today);
  return state;
@@ -173,7 +202,7 @@ export function visible(s,user){
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
  const {brandSales, ...account}=s;
  const pickingRequests=(s.pickingRequests ?? []).filter(request=>admin||request.shop===shop);
- return {...account,inquiries,pickingRequests,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
+ return {...account,inquiries,pickingRequests,stock:stockWithReservations(s),shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
  orders:admin ? [...s.orders] : s.orders.filter(x=>x.shop===shop).map(partnerOrder),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
 }
 function partnerOrder(order) {
@@ -207,16 +236,24 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
  const neededOn = draft.neededOn ?? '';
  const date = minskDay(now);
  check(neededOn === '' || (validDate(neededOn) && neededOn >= date), 'Выберите сегодняшнюю или будущую дату желаемой поставки.');
- const stock = state.stock.map(product => ({ ...product, ...catalogue?.get(product.sku) }));
+ const stock = stockWithReservations(state).map(product => ({ ...product, ...catalogue?.get(product.sku) }));
  const { lines, total } = quoteDraft(draft.rows, stock);
+ const allocated = new Map();
  const items = lines.map(({row, product, price, cents}, index) => {
-  check(product && product.warehouses.some(warehouse => warehouse.name === row.warehouse),
+  const warehouse = product?.warehouses.find(entry => entry.name === row.warehouse);
+  check(warehouse,
    'Обновите позицию в корзине — ' + row.name + '.');
   check(num(row.qty) > 0 && (!row.unit || row.unit === (product.unit || 'м²')), 'Проверьте количество и единицу позиции «' + row.name + '».');
   check(!draft.prices || draft.prices[index] === price, 'Цена позиции «' + row.name + '» изменилась. Проверьте корзину.');
   if (price != null) num(price);
+  const key = JSON.stringify([row.source, row.sku, row.warehouse]);
+  const used = allocated.get(key) ?? 0;
+  const available = Number.isFinite(warehouse.qty) ? Math.max(0, warehouse.qty - used) : 0;
+  const pack = product.pack && {...product.pack, split:product.pack.split && (row.splitPacks ?? Boolean(row.boards))};
+  const allocation = fulfillment(row.qty, available, pack);
+  allocated.set(key, used + allocation.stockQty);
   return {
-   ...row, name:product.name, ...(product.brandId && {brandId:product.brandId}), ...(product.utFolderId && {utFolderId:product.utFolderId}), ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
+   ...row, ...allocation, supplyType:product.supplyType ?? null, name:product.name, ...(product.brandId && {brandId:product.brandId}), ...(product.utFolderId && {utFolderId:product.utFolderId}), ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
    amount:cents == null ? null : cents / 100, prepayment:product.prepayment ?? null,
   };
  });
@@ -283,11 +320,22 @@ export function apply(s,u,a){
  const id=word(o.id), idx=s.orders.findIndex(x=>x.id===id&&x.shop===o.shop);
  if(idx>=0&&s.orders[idx].revision>=o.revision)return;
  const previous=s.orders[idx];
+ if(previous && awaitsCancellation(previous)) check(status===previous.status, 'Сначала примите решение по запросу на отмену.');
+ if(previous?.cancellation && previous.status===cancelledStatus) check(status===cancelledStatus, 'Заказ уже отменён.');
  const unpriced=(previous?.inquiryId || previous?.items?.length) && o.amount==null;
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
  const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
  if (!previous?.items?.length && o.shortName !== undefined) line.shortName = o.shortName ? word(o.shortName) : '';
  const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
+ if (!previous && status === sentStatus && o.source) {
+  const raw = stockWithReservations(s).find(product => product.sku === row.sku && product.source === o.source);
+  if (raw) {
+   const product = stockForDisplay(raw);
+   const warehouse = o.warehouse ? product.warehouses.find(entry => entry.name === o.warehouse) : product.warehouses.find(entry => entry.qty >= row.qty) || product.warehouses[0];
+   if (warehouse) Object.assign(row, {source:raw.source, warehouse:warehouse.name, reserveWarehouse:warehouse.name, supplyType:o.supplyType ?? raw.supplyType ?? null,
+    ...fulfillment(row.qty, warehouse.qty, product.pack), localReservation:true});
+  }
+ }
  if (o.warehouse !== undefined) row.warehouse = o.warehouse === '' || o.warehouse === null ? '' : word(o.warehouse);
  if (previous?.status === 'Готов к выдаче') {
   const picking = s.pickingRequests?.find(request => request.shop === o.shop && request.status !== 'refused' && request.orderIds.includes(id));

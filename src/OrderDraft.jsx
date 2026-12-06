@@ -199,7 +199,7 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     }
     setSaving(true);
     try {
-      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards}) }, original);
+      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards, splitPacks: pack.split}) }, original);
       onSaved();
     } catch (failure) {
       setError(failure.message);

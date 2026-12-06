@@ -1,6 +1,6 @@
 import { minskDay } from './inquiries.js';
 import { commentText } from './order-comments.js';
-import { readyStatus, searchOrders, validDate } from './order-status.js';
+import { awaitsCancellation, cancelledStatus, readyStatus, searchOrders, validDate } from './order-status.js';
 
 export { readyStatus };
 const minskHour = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Minsk', hour: '2-digit', hourCycle: 'h23' });
@@ -8,6 +8,7 @@ const statusLabels = {
   sent: 'Отправлена операторам',
   accepted: 'Принята и передана на склад',
   refused: 'Отказано в срочной отгрузке',
+  cancelled: 'Сборка отменена',
 };
 
 export function pickingStatusLabel(request) {
@@ -53,6 +54,7 @@ function readyWarehouse(state, shop, orderIds) {
   for (const id of orderIds) {
     const order = orders.get(id);
     requireValue(order?.status === readyStatus, 'Заказ больше не доступен для сборки. Обновите выбор.');
+    requireValue(!awaitsCancellation(order), 'По заказу запрошена отмена. Дождитесь решения оператора.');
     requireValue(typeof order.warehouse === 'string' && order.warehouse.trim(), 'В заказе не указан склад отгрузки.');
     warehouses.add(order.warehouse.trim());
   }
@@ -108,7 +110,8 @@ export function decidePicking(state, user, { id, shop, decision, reason }, now =
     return request;
   }
   if (decision === 'accepted') {
-    requireValue(readyWarehouse(state, shop, request.orderIds) === request.warehouse,
+    const cancelled = new Set(state.orders.filter(order => order.shop === shop && order.status === cancelledStatus).map(order => order.id));
+    requireValue(readyWarehouse(state, shop, request.orderIds.filter(id => !cancelled.has(id))) === request.warehouse,
       'Склад отгрузки изменился. Обновите заявку.');
   }
   Object.assign(request, { status: decision, reason: note, decidedBy: user.id, decidedAt: now.toISOString() });

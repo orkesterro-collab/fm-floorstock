@@ -2,6 +2,7 @@ import { isOpenOrder, matchesOrderFilter, readyStatus, sentStatus, shippedStatus
 import { daysApart, shiftDay } from './warehouse-load.js';
 import { berry } from './brand-training.js';
 import { demoOrderProducts } from './demo-order-products.js';
+import { localSource } from './stock-view.js';
 
 const baskets = [
   ['laminate'], ['parquet', 'glue', 'plinth'], ['laminate', 'plinth'],
@@ -11,6 +12,23 @@ const baskets = [
 const stages = ['Принят', readyStatus, 'Принят', readyStatus, sentStatus, 'Принят', readyStatus];
 const references = ['ЖК «Тихий двор», кв.', 'Заказ салона №', 'Коттедж «Липки», участок', 'ЖК «Сосны», кв.', 'Объект мастерской №'];
 const cents = value => Math.round(value * 100);
+const sampleNames = new Map(Object.values(demoOrderProducts).flatMap(group => group.rows.map(([sku, name]) => [sku, name])));
+
+// These are allocation examples for the generated catalogue, including older
+// saved copies. Never infer a real order's reservation from its product name.
+export function addDemoSupplyTerms(state) {
+  for (const order of state.orders) {
+    if (order.shop !== 'p-101' || !isOpenOrder(order) || order.revision !== 1 || order.draftToken || order.inquiryId) continue;
+    if (!/^ФС-25\d\d$/.test(order.id) || !references.some(prefix => order.reference?.startsWith(prefix + ' '))) continue;
+    for (const line of order.items || []) {
+      if (sampleNames.get(line.sku) !== line.name || ['source', 'supplyType', 'factoryQty', 'stockQty'].some(key => key in line)) continue;
+      const special = line.sku === 'ПК-315' || line.sku === 'ПК-322';
+      const fromFactory = special || line.sku === 'ЛМ-432';
+      Object.assign(line, { source:localSource, supplyType:special ? 'Заказной' : 'Складской',
+        stockQty:fromFactory ? 0 : line.qty, factoryQty:fromFactory ? line.qty : 0 });
+    }
+  }
+}
 
 function orderLines(kinds, warehouse, integer) {
   let area = 0;

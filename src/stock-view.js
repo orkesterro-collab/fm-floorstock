@@ -1,4 +1,4 @@
-const LOCAL_SOURCE = '1С УТ · Минск';
+export const localSource = '1С УТ · Минск';
 const areaFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
 export const metres = quantity => areaFormat.format(quantity);
@@ -8,7 +8,7 @@ export const dayMonth = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
 // The two display examples belong to the seeded local catalogue only.
 // Imported supplier rows keep their own descriptions, quantities and identities.
 export function stockForDisplay(raw) {
-  const supplier = raw.source !== LOCAL_SOURCE;
+  const supplier = raw.source !== localSource;
   const item = {
     ...raw,
     displaySku: raw.sku,
@@ -31,6 +31,15 @@ export function stockForDisplay(raw) {
     };
   } else if (raw.sku === 'PP-208' && raw.name === 'Дуб натуральный') {
     item.factory = { supplyFrom: '2026-12-24' };
+  }
+  if (raw.localAllocations) {
+    for (const row of item.warehouses) {
+      const allocation = raw.localAllocations.get(row.name);
+      if (!allocation) continue;
+      row.qty = Math.max(0, Number((row.qty - allocation.reserved - allocation.shipped).toFixed(10)));
+      row.reservedQty = allocation.reserved + (item.reserved?.warehouse === row.name ? item.reserved.qty : 0);
+    }
+    item.qty = Number(item.warehouses.reduce((sum, row) => sum + row.qty, 0).toFixed(10));
   }
   return item;
 }

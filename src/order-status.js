@@ -3,6 +3,8 @@ import { orderItems, orderLineName } from './order-items.js';
 export const sentStatus = 'Выслан';
 export const shippedStatus = 'Отгружен';
 export const readyStatus = 'Готов к выдаче';
+export const cancelledStatus = 'Отменён';
+export const cancellationFilter = 'На отмену';
 export const openStages = [sentStatus, 'Принят', readyStatus];
 export const orderStages = [...openStages, shippedStatus];
 export const paymentAlert = 'Требует оплаты';
@@ -13,6 +15,7 @@ export const orderAlerts = [paymentAlert, shippingAlert, missedAlert];
 
 export const normalizeOrderStage = stage => stage === 'Комплектуется' ? 'Принят' : stage;
 export const isOpenOrder = order => openStages.includes(order.status);
+export const awaitsCancellation = order => isOpenOrder(order) && order.cancellation?.state === 'pending';
 
 export function validDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -53,10 +56,12 @@ export function attentionLabels(order, day, booking) {
 }
 
 export function matchesOrderFilter(order, filter, day, booking) {
+  if (filter === cancellationFilter) return awaitsCancellation(order);
+  if (order.status === cancelledStatus || filter === cancelledStatus) return order.status === filter;
   if (filter === shippedStatus) {
     return order.status === shippedStatus && validDate(order.saleDate) && order.saleDate.slice(0, 4) === day.slice(0, 4);
   }
-  if (filter === readyStatus) return order.status === readyStatus && !booking;
+  if (filter === readyStatus) return order.status === readyStatus && !booking && !awaitsCancellation(order);
   if (filter === dispatchFilter) return order.status === readyStatus && Boolean(booking);
   return order.status !== shippedStatus && (!filter || order.status === filter || attentionLabels(order, day, booking).includes(filter));
 }
@@ -86,6 +91,8 @@ export function orderFilterView(orders, currentQuery, selected, day, archiveQuer
     return { active: shippedStatus, archiveYear: year, alertCounts, rows };
   }
   const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
-  return { active, alertCounts, readyCount: found.filter(order => matchesOrderFilter(order, readyStatus, day, bookings.get(order.id))).length,
+  return { active, alertCounts, cancellationCount: found.filter(awaitsCancellation).length,
+    cancelledCount: found.filter(order => order.status === cancelledStatus).length,
+    readyCount: found.filter(order => matchesOrderFilter(order, readyStatus, day, bookings.get(order.id))).length,
     rows: found.filter(order => matchesOrderFilter(order, active, day, bookings.get(order.id))) };
 }

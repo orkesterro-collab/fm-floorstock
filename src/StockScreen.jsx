@@ -30,7 +30,7 @@ function StockDetails({ item, feed, today, onAsk }) {
         const row = item.warehouses.find(warehouse => warehouse.name === name);
         return <tr key={name}><th scope="row">{name}</th>
           <td><strong>{row ? metres(row.qty) : '—'}</strong></td>
-          <td>{reserved?.warehouse === name ? metres(reserved.qty) : '—'}</td>
+          <td>{row?.reservedQty != null ? metres(row.reservedQty) : reserved?.warehouse === name ? metres(reserved.qty) : '—'}</td>
           <td>{incoming?.warehouse === name ? <><strong>{metres(incoming.qty)}</strong><small>{incoming.date < today && 'План '}{dayMonth(incoming.date)}</small></> : '—'}</td>
         </tr>;
       })}</tbody>
