@@ -22,9 +22,12 @@ import { Chart } from './chart';
 import { parseCsv } from './csv';
 
 import { useCatalogue } from './catalogue';
+import BrandTraining from './BrandTraining';
+import { berry, trainingAwards } from './brand-training';
+import { useTrainingData } from './training-store';
 
 const STORAGE_KEY = 'floorstock-fm-mobile-demo-v1';
-const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец', logist: 'Логист' };
+const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец', logist: 'Логист', brandManager: 'Менеджер Berry Alloc' };
 const CONDITIONS_PAGE = 'Условия партнёра';
 const INQUIRY_EXAMPLE = 'Пример ответа';
 const PAGES = {
@@ -34,10 +37,11 @@ const PAGES = {
   'Запросы': ['Мои запросы', MessageSquare], [CONDITIONS_PAGE]: [CONDITIONS_PAGE, FileText],
 };
 const PRIMARY_PAGES = ['Остатки', 'Запросы', 'Заказы', 'Обучение'];
+const MANAGER_HASH = '#training/manager';
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
 const DISPATCH_HASH = '#orders/dispatch';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', [DISPATCH_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', '#conditions': CONDITIONS_PAGE };
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', [DISPATCH_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', [MANAGER_HASH]: 'Обучение', '#conditions': CONDITIONS_PAGE };
 const isLogistHash = hash => hash === '#logist' || hash === '#logist/example';
 const stageHash = { [readyStatus]: READY_HASH, [shippedStatus]: ARCHIVE_HASH, [dispatchFilter]: DISPATCH_HASH };
 const orderHash = stage => stageHash[stage] || '#orders';
@@ -61,6 +65,7 @@ function readState(fallback, saveHistory = false) {
   } catch { return fallback; }
 }
 function initialProfile() {
+  if (window.location.hash === MANAGER_HASH) return { role: 'brandManager' };
   if (isLogistHash(window.location.hash)) return { role: 'logist' };
   try {
     const saved = JSON.parse(sessionStorage.getItem(PROFILE_KEY));
@@ -200,7 +205,8 @@ export default function App() {
   const orderOpen = modal === 'Заказ';
   const dismissOrder = useOrderSheet(dialog, orderOpen, busy, finishClose);
   const logist = profile.role === 'logist', admin = profile.role === 'admin';
-  const user = admin || logist ? { id: logist ? 'logist' : 'fs', name: ROLES[profile.role], role: profile.role, shop: '' }
+  const brandManager = profile.role === 'brandManager';
+  const user = brandManager ? { id: berry.manager, role: 'brandManager', name: ROLES.brandManager, shop: '' } : admin || logist ? { id: logist ? 'logist' : 'fs', name: ROLES[profile.role], role: profile.role, shop: '' }
     : sample.people.find(person => person.id === profile.id && person.shop === profile.shop && !person.pending)
       || sample.people.find(person => person.role === 'director' && person.shop === 'p-101');
   const role = user.role, seller = role === 'seller', partner = seller || role === 'director';
@@ -215,7 +221,7 @@ export default function App() {
   const draftCount = new Set(draft.map(line => line.displaySku || line.sku)).size;
   const activeShop = state.shops.find(item => item.id === shopId);
   const company = activeShop?.name || 'Магазин';
-  const headerPartner = logist ? 'Все партнёры' : company;
+  const headerPartner = brandManager ? berry.name : logist ? 'Все партнёры' : company;
   useEffect(() => {
     document.title = `${headerPartner} · Кабинет партнёра`;
   }, [headerPartner]);
@@ -230,7 +236,9 @@ export default function App() {
   const people = state.people.filter(person => person.shop === shopId);
   const reportMonth = page === 'Обзор' ? orderDay.slice(0, 7) : month;
   const { sales, sold } = totals(orders, reportMonth);
-  const points = totals(orders.filter(order => order.seller), month).points;
+  const training = useTrainingData(page === 'Обучение' || page === 'Баллы');
+  const awards = page === 'Баллы' ? trainingAwards(training.data, user, shopId, month) : [];
+  const points = totals(orders.filter(order => order.seller), month).points + awards.reduce((sum, award) => sum + award.points, 0);
   const target = state.plans[`${shopId}/${reportMonth}`] || 0;
   const percentage = target ? Math.round(sales / target * 100) : 0;
   const pendingOrders = listOrders.filter(isOpenOrder);
@@ -241,7 +249,7 @@ export default function App() {
   const dispatch = dispatchView(companyOrders, pickingRequests, shopId, query, onlyMine ? user.id : '');
   const list = orderFilterView(listOrders, query, filter, orderDay, archiveQuery, dispatch.byOrder);
   const accountPages = seller ? ['Баллы'] : ['Планы продаж', 'Команда', 'Баллы'];
-  const navigation = logist ? ['Запросы'] : PRIMARY_PAGES;
+  const navigation = brandManager ? ['Обучение'] : logist ? ['Запросы'] : PRIMARY_PAGES;
   const materials = page === 'Обучение' ? state.posts.filter(post => !materialKind || post.kind === materialKind) : [];
   const inquiries = state.inquiries.filter(row => !admin || row.shop === shopId);
   const inquiryBadgeCount = partner
@@ -264,7 +272,7 @@ export default function App() {
     setPickingPanel(null);
     archiveOrigin.current = '';
     const requestsHash = nextRole === 'logist' ? 'logist' : 'requests';
-    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash, [INQUIRY_EXAMPLE]: requestsHash + '/example', 'Обучение': 'training', [CONDITIONS_PAGE]: 'conditions' };
+    const hashes = { 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash, [INQUIRY_EXAMPLE]: requestsHash + '/example', 'Обучение': nextRole === 'brandManager' ? MANAGER_HASH.slice(1) : 'training', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     if (nextPage === 'Обучение') setMaterialKind('Обучение');
@@ -283,7 +291,7 @@ export default function App() {
   const followBookmark = useEffectEvent(() => {
     const hash = window.location.hash;
     if (hash && !Object.hasOwn(HASH_PAGES, hash)) return;
-    if (isLogistHash(hash) !== logist) {
+    if (isLogistHash(hash) !== logist || (hash === MANAGER_HASH) !== brandManager) {
       window.location.reload();
       return;
     }
@@ -398,7 +406,7 @@ export default function App() {
     }
     setDraftPanel(null); setInquiryPanel(null); setProfile({role: nextRole, id: account.id, shop: account.shop});
     setShop(account.shop || shopId || 'p-101'); setSelected(null); setModal(null); setNotice('');
-    go(nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
+    go(nextRole === 'brandManager' ? 'Обучение' : nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
   }
   function orderCards(rows, getPickingControls) {
     if (!rows.length) {
@@ -444,26 +452,27 @@ export default function App() {
   const productOptions = state.stock.filter((item, index, all) => orderPrice(item) != null && all.findIndex(candidate => candidate.sku === item.sku && orderPrice(candidate) != null) === index);
   const profiles = modal === 'Профиль' ? [
     {id:'fs', role:'admin', name:'Флорсток', detail:'Все магазины и управление'},
+    {id:berry.manager, role:'brandManager', name:ROLES.brandManager, detail:'Обучение, задания и вопросы партнёров'},
     {id:'logist', role:'logist', name:'Логист', detail:'Входящие запросы и ответы партнёрам'},
-    ...sample.people.filter(person => person.shop === (shopId || shop || 'p-101') && !person.pending),
+    ...sample.people.filter(person => (brandManager || person.shop === (shopId || shop || 'p-101')) && !person.pending),
   ] : [];
   const liveOrder = selected && companyOrders.find(order => order.id === selected.id && order.shop === selected.shop);
   const conditionOpen = modal === 'Условие партнёра';
   const modalTitle = conditionOpen ? selected.title : modal === 'Заказ' ? selected.id : modal;
   return <div className="app-frame">
     <header className="app-header">
-      <button className="brand" onClick={() => go(logist ? 'Запросы' : 'Обзор')}
-        aria-label={`${headerPartner} — ${logist ? 'Входящие запросы' : 'Обзор'}`} aria-current={page === 'Обзор' ? 'page' : undefined}>
+      <button className="brand" onClick={() => go(brandManager ? 'Обучение' : logist ? 'Запросы' : 'Обзор')}
+        aria-label={`${headerPartner} — ${brandManager ? 'Обучение' : logist ? 'Входящие запросы' : 'Обзор'}`} aria-current={page === 'Обзор' ? 'page' : undefined}>
         {headerPartner}
       </button>
       {(page === 'Остатки' || ordersPage) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
-      {logist ? <button className="inline-link" onClick={() => openModal('Профиль')}>Логист</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
+      {(brandManager || logist) ? <button className="inline-link" onClick={() => openModal('Профиль')}>{brandManager ? 'Профиль менеджера' : 'Логист'}</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
         <Truck size={26} strokeWidth={1.6} aria-hidden="true" />
         <span>{draftCount}</span>
       </button>}
     </header>
-    <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : 'main-content'}>
+    <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : page === 'Обучение' ? 'main-content training-page' : 'main-content'}>
       {(page === 'Обзор' || (ordersPage && !inArchive)) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
       {(page === CONDITIONS_PAGE || accountPages.includes(page)) && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
@@ -473,7 +482,7 @@ export default function App() {
           {examplePage ? 'К запросам' : 'Пример ответа'}
         </button>
       </div>}
-      {admin && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
+      {admin && page !== 'Обучение' && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
       {page === 'Обзор' && <>
         <section className="card overview-account" aria-label="Профиль и разделы обзора">
@@ -543,11 +552,15 @@ export default function App() {
         <p className="page-note">Приглашения в демонстрации остаются в этом браузере. Письма сотрудникам не отправляются.</p>
       </>}
       {page === 'Баллы' && <>
-        <section className="points-hero"><span className="points-icon"><Coins size={25} /></span><p>{seller ? 'Мои начисления' : 'Начисления команды'}</p><strong>{money(points)} <span>балл.</span></strong></section><div className="info-card"><Info size={19} /><p>1 балл за каждые полные 100 BYN в отгруженном заказе. Полный возврат снимает начисление.</p></div><SectionTitle title="История начислений" />
-        <div className="points-list">{sold.filter(order => order.seller).map(order => <button className="card point-row" key={order.id} onClick={() => openModal('Заказ', order)}><span><strong>{order.id}</strong><span>{personName(order.seller)}</span><small>{money(order.amount)} BYN · {dateLabel(order.saleDate)}</small></span><strong className="point-value">+{Math.floor(order.amount / 100)}</strong></button>)}</div>
-        {!sold.some(order => order.seller) && <Empty icon={Coins} title="Начислений пока нет" text="Баллы появятся после отгрузки заказов." />}
+        <section className="points-hero"><span className="points-icon"><Coins size={25} /></span><p>{seller ? 'Мои начисления' : 'Начисления команды'}</p><strong>{money(points)} <span>балл.</span></strong></section><div className="info-card"><Info size={19} /><p>1 балл за каждые полные 100 BYN в отгруженном заказе. Полный возврат снимает начисление. За принятый маркетинговый отчёт начисляется бонус задания.</p></div><SectionTitle title="История начислений" />
+        {training.problem && <p className="form-error" role="alert">{training.problem} <button className="inline-link" onClick={training.reload}>Обновить бонусы</button></p>}
+        <div className="points-list">{awards.map(award => <div className="card point-row" key={award.id}>
+          <span><strong>{award.title}</strong><span>{personName(award.author)}</span><small>Маркетинг · {dateLabel(today(new Date(award.at)))}</small></span><strong className="point-value">+{award.points}</strong>
+        </div>)}{sold.filter(order => order.seller).map(order => <button className="card point-row" key={order.id} onClick={() => openModal('Заказ', order)}><span><strong>{order.id}</strong><span>{personName(order.seller)}</span><small>{money(order.amount)} BYN · {dateLabel(order.saleDate)}</small></span><strong className="point-value">+{Math.floor(order.amount / 100)}</strong></button>)}</div>
+        {!awards.length && !sold.some(order => order.seller) && <Empty icon={Coins} title="Начислений пока нет" text="Баллы появятся после отгрузки заказов." />}
       </>}
-      {page === 'Обучение' && <>
+      {page === 'Обучение' && <BrandTraining key={user.role + '/' + user.shop + '/' + user.id} store={training} user={user} directory={sample} day={orderDay} notify={setNotice}>
+        {!brandManager && <details className="legacy-training"><summary>Общие материалы Флорстока</summary>
         {admin && <button className="primary-button page-action" onClick={() => openModal('Публикация')}><Plus size={19} />Добавить материал</button>}
         <div className="material-filters" role="group" aria-label="Раздел обучения">
           {[...categories, ''].map(kind => <button key={kind} type="button" aria-pressed={materialKind === kind}
@@ -560,7 +573,8 @@ export default function App() {
           <h2>{post.title}</h2><p>{post.body}</p>
           {post.url && <a className="material-link" href={post.url} target="_blank" rel="noopener noreferrer"><FileText size={18} />Открыть материал</a>}
         </article>)}</div> : <Empty icon={BookOpen} title={materialKind === 'Обучение' ? 'Уроков пока нет' : 'Материалов пока нет'} />}
-      </>}
+        </details>}
+      </BrandTraining>}
       {['Остатки', 'Баллы', 'Планы продаж'].includes(page) &&
         <div aria-hidden="true" className="paper-vignette" data-page={page} />}
     </main>
@@ -570,7 +584,7 @@ export default function App() {
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
       stock={state.stock} {...cart} onSubmit={submitDraft} />
-    <nav className={logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
+    <nav className={logist || brandManager ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
       {navigation.map(name => {
         const Icon = PAGES[name][1];
         const requests = name === 'Запросы';

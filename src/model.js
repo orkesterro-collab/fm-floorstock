@@ -162,6 +162,7 @@ export function demo(){
  s.feeds=Object.fromEntries([...new Set(s.stock.map(x=>x.source))].map(k=>[k,new Date().toISOString()]));return updateDemoCatalogue(s);
 }
 export function visible(s,user){
+ if(user?.role==='brandManager')return {...empty(),user};
  check(user&&['admin','logist','director','seller'].includes(user.role),'Нет доступа');
  const inquiries=(s.inquiries || []).filter(row=>canSeeInquiry(row,user));
  if(user.role==='logist')return {...empty(),inquiries,user,
