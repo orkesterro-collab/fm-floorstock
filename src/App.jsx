@@ -492,7 +492,8 @@ export default function App() {
           const active = page === name || (examplePage && requests);
           const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
           const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
-          return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}
+          return <button key={name} className={requests || name === 'Заказы' ? 'nav-counted' : undefined}
+            onClick={() => go(name)} aria-current={active ? 'page' : undefined}
             aria-label={count ? `${name}, ${countLabel} ${count}` : undefined}>
             <span className="nav-icon" aria-hidden="true"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />
               {count > 0 && <span className={requests && partner ? 'nav-count unread-count' : 'nav-count'}>{count > 99 ? '99+' : count}</span>}
