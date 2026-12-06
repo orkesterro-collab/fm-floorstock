@@ -89,7 +89,7 @@
 .main-content.orders-page { padding-top: 8px; }
 .order-keys { display: grid; gap: 4px; margin-bottom: 5px; }
 .order-key-bank {
-  display: grid; grid-template-columns: repeat(3, minmax(0, .66fr)) minmax(96px, 1.65fr) minmax(76px, 1.3fr);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 2.25fr));
   min-width: 0; border: 1px solid #c9c9c9; border-radius: 9px; overflow: hidden;
 }
 .order-key {
@@ -107,7 +107,7 @@
 .order-key-total { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .order-key-total b { font-size: .9375rem; font-variant-numeric: tabular-nums; line-height: 1; }
 .order-key-label { font-size: .71875rem; font-weight: 650; line-height: 1.2; }
-.order-urgent-bank { display: flex; gap: 4px; }
+.order-urgent-bank { display: flex; gap: 4px; container: order-filters / inline-size; }
 .urgent-key {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 1 auto;
   min-height: 34px; padding: 3px 6px; color: #922c35; background: #fcf3f3;
@@ -116,6 +116,8 @@
 .urgent-key svg { flex: none; }
 .urgent-key b { font-size: .75rem; font-variant-numeric: tabular-nums; }
 .urgent-key[aria-pressed=true] { color: #fff; background: #922c35; border-color: #922c35; }
+.urgent-key.cancelled-key { color: #55493b; background: #f4f1ed; border-color: #ddd7d1; }
+.cancelled-key[aria-pressed=true] { color: #fff; background: #514a42; border-color: #514a42; }
 .urgent-key.missed-key { color: #fff; background: #e0001b; border-color: #e0001b; }
 .missed-key[aria-pressed=true] { box-shadow: inset 0 0 0 2px #fff; }
 .missed-key:focus-visible { outline-color: #303030; outline-offset: 2px; }
@@ -123,6 +125,16 @@
 @media (max-width: 389px) {
   .urgent-key { padding-inline: 5px; gap: 3px; }
   .urgent-key svg { display: none; }
+}
+@container order-filters (max-width: 28rem) {
+  .compact-filters .urgent-key {
+    display: grid; grid-template: "icon count" auto "label label" 1fr / auto auto;
+    flex: 1 1 auto; gap: 2px 4px; min-height: 40px; padding: 3px 4px;
+    white-space: normal; line-height: 1.15;
+  }
+  .compact-filters .urgent-key svg { display: block; grid-area: icon; justify-self: end; }
+  .compact-filters .urgent-key b { grid-area: count; justify-self: start; }
+  .compact-filters .urgent-key span { grid-area: label; align-self: center; }
 }
 .order-list-scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .order-list-scope [role="status"] { color: var(--ink); font-size: 1rem; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
