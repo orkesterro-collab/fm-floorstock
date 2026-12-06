@@ -1,7 +1,8 @@
 import { canSeeInquiry, minskDay } from './inquiries.js';
 import { awaitsCancellation, cancelledStatus, isOpenOrder, normalizeOrderStage, orderStages, sentStatus, shippedStatus, validDate } from './order-status.js';
 import { orderItems, orderReference, quoteDraft } from './order-items.js';
-import { localSource, stockForDisplay } from './stock-view.js';
+import { catalogueProduct, localSource, stockForDisplay } from './stock-view.js';
+import { productDescription } from './product-description.js';
 import { fulfillment } from './pack-quantity.js';
 import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
@@ -236,7 +237,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
  const neededOn = draft.neededOn ?? '';
  const date = minskDay(now);
  check(neededOn === '' || (validDate(neededOn) && neededOn >= date), 'Выберите сегодняшнюю или будущую дату желаемой поставки.');
- const stock = stockWithReservations(state).map(product => ({ ...product, ...catalogue?.get(product.sku) }));
+ const stock = stockWithReservations(state).map(product => catalogueProduct(product, catalogue?.get(product.sku)));
  const { lines, total } = quoteDraft(draft.rows, stock);
  const allocated = new Map();
  const items = lines.map(({row, product, price, cents}, index) => {
@@ -253,7 +254,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   const allocation = fulfillment(row.qty, available, pack);
   allocated.set(key, used + allocation.stockQty);
   return {
-   ...row, ...allocation, supplyType:product.supplyType ?? null, name:product.name, ...(product.brandId && {brandId:product.brandId}), ...(product.utFolderId && {utFolderId:product.utFolderId}), ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
+   ...row, ...allocation, ...productDescription(product), supplyType:product.supplyType ?? null, name:product.name, ...(product.brandId && {brandId:product.brandId}), ...(product.utFolderId && {utFolderId:product.utFolderId}), ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
    amount:cents == null ? null : cents / 100, prepayment:product.prepayment ?? null,
   };
  });
@@ -305,11 +306,16 @@ export function apply(s,u,a){
   }
   const unit = x.unit || prior.get(sku)?.unit;
   const shortName = x.shortname ?? x.shortName ?? prior.get(sku)?.shortName;
+  const workName = x.workname ?? x.workName ?? prior.get(sku)?.workName;
+  const printName = x.printname ?? x.printName ?? prior.get(sku)?.printName;
+  const dimensions = x.dimensions ?? prior.get(sku)?.dimensions;
   const retail = x.retail === undefined ? prior.get(sku)?.retail : x.retail;
   const resources = productResources(x.photo_url ?? prior.get(sku)?.photoUrl, x.collection_url ?? prior.get(sku)?.collectionUrl);
   check(!x.photo_url || resources.photoUrl, 'Проверьте ссылку на фото в строке ' + sku + '.');
   check(!x.collection_url || resources.collectionUrl, 'Проверьте ссылку на материалы коллекции в строке ' + sku + '.');
-  return {sku,name:word(x.name),...(shortName && {shortName:word(shortName)}),...resources,type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),...(retail != null && { retail: fixed(retail, 2) }),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+  return {sku,name:word(x.name),...(shortName && {shortName:word(shortName)}),
+   ...(workName && {workName:word(workName, 700)}), ...(printName && {printName:word(printName, 700)}), ...(dimensions && {dimensions:word(dimensions)}),
+   ...resources,type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),...(retail != null && { retail: fixed(retail, 2) }),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop),status=normalizeOrderStage(o.status);
@@ -324,7 +330,7 @@ export function apply(s,u,a){
  if(previous?.cancellation && previous.status===cancelledStatus) check(status===cancelledStatus, 'Заказ уже отменён.');
  const unpriced=(previous?.inquiryId || previous?.items?.length) && o.amount==null;
  check(!unpriced||!['Отгружен','Возврат'].includes(status),'Укажите сумму перед отгрузкой');
- const line=previous?.items?.length ? {} : {sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
+ const line=previous?.items?.length ? {} : {...productDescription(o),sku:word(o.sku),name:word(o.name),qty:previous?.inquiryId?previous.qty:fixed(o.qty,3)};
  if (!previous?.items?.length && o.shortName !== undefined) line.shortName = o.shortName ? word(o.shortName) : '';
  const row={...previous,...line,id,shop:o.shop,seller:o.seller||'',amount:unpriced?null:fixed(o.amount,2),status,date:o.date,saleDate:o.saleDate||'',revision:o.revision};
  if (!previous && status === sentStatus && o.source) {

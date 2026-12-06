@@ -1,4 +1,5 @@
 import ProductTerms from './ProductTerms';
+import ProductName from './ProductName';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
@@ -210,7 +211,7 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
 
   return <form className="sheet-content draft-content" onSubmit={submit}>
     <div className="draft-product-heading">
-      <h3>{item.displaySku || item.sku} {item.name}</h3>
+      <h3><ProductName item={item} compactSku /></h3>
       <ProductTerms item={item} legend />
     </div>
     <label className="field"><span>Склад</span>
@@ -261,7 +262,7 @@ function DraftTable({ draft, stock, onEdit, onDelete }) {
       const available = product?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
       return <tbody key={lineId(row)}>
         <tr><th colSpan={4} scope="rowgroup"><div className="draft-table-heading">
-          <span>{product?.displaySku || row.displaySku || row.sku} {product?.name || row.name}</span>
+          <span><ProductName item={product || row} compactSku /></span>
           {product && <button className="square-button" onClick={() => onEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={16}/></button>}
           <button className="square-button" onClick={() => onDelete(row)} aria-label={'Удалить ' + row.name}><Trash2 size={16}/></button>
         </div></th></tr>

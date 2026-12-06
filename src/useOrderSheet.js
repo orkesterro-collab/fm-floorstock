@@ -12,13 +12,14 @@ export default function useOrderSheet(dialog, open, busy, onClose) {
     const sheet = dialog.current;
     const body = sheet.querySelector('.sheet-content');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const desktop = window.matchMedia('(min-width: 960px)');
     let animation, drag;
     let closing = false;
 
     function animate(from, to, duration, done) {
       animation?.cancel();
       sheet.style.transform = to;
-      if (reducedMotion.matches || !sheet.animate) {
+      if (desktop.matches || reducedMotion.matches || !sheet.animate) {
         done?.();
         return;
       }
@@ -42,7 +43,7 @@ export default function useOrderSheet(dialog, open, busy, onClose) {
     }
 
     function start(point, target) {
-      if (closing || isBusy() || target === sheet || target.closest(interactive)) return false;
+      if (desktop.matches || closing || isBusy() || target === sheet || target.closest(interactive)) return false;
       // A gesture which starts inside a scrolled order belongs to the scroll view until release.
       if (body.contains(target) && body.scrollTop > 1) return false;
       drag = { x: point.clientX, y: point.clientY, moving: false };

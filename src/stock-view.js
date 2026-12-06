@@ -5,6 +5,16 @@ export const metres = quantity => areaFormat.format(quantity);
 export const area = (quantity, unit = 'м²') => metres(quantity) + ' ' + unit;
 export const dayMonth = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
 
+export function catalogueProduct(item, terms) {
+  if (!terms) return item;
+  if (item.source !== localSource && terms.name && item.name !== terms.name) {
+    // Commercial terms are keyed by SKU. Keep a supplier's own product description and units.
+    const { name, shortName, workName, printName, dimensions, type, unit, pack, ...commercial } = terms;
+    return { ...item, ...commercial };
+  }
+  return { ...item, ...terms };
+}
+
 // The two display examples belong to the seeded local catalogue only.
 // Imported supplier rows keep their own descriptions, quantities and identities.
 export function stockForDisplay(raw) {

@@ -16,6 +16,6 @@ for (const file of (await files('dist')).filter(file => file !== 'dist/version.j
   hash.update(file);
   hash.update(await readFile(file));
 }
-const release = { app: 'fm-floorstock', version: '1.0.0', build: hash.digest('hex'), mode: 'demo', layout: 'mobile' };
+const release = { app: 'fm-floorstock', version: '1.0.0', build: hash.digest('hex'), mode: 'demo', layout: 'responsive' };
 await writeFile('dist/version.json', JSON.stringify(release, null, 2) + '\n');
-console.log('Mobile demo build:', release.build.slice(0, 12));
+console.log('Partner portal build:', release.build.slice(0, 12));
