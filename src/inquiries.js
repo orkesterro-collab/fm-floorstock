@@ -1,5 +1,5 @@
 import { sentStatus, validDate } from './order-status.js';
-import { orderPrice, orderReference } from './order-items.js';
+import { orderPrice, orderReference, referenceLimit } from './order-items.js';
 import { commentText, initialOrderComment } from './order-comments.js';
 export { orderPrice } from './order-items.js';
 
@@ -41,6 +41,12 @@ export function inquiryFields(values, today = minskDay()) {
   requireValue(qty != null || neededOn || earliestDelivery || comment,
     'Укажите количество, выберите дату, отметьте «Ближайшая дата» или напишите вопрос.');
   return { qty, neededOn, ...(earliestDelivery && { earliestDelivery }), comment };
+}
+
+function protectionFields(values) {
+  const project = typeof values.project === 'string' ? values.project.trim() : '';
+  requireValue(project && project.length <= referenceLimit, 'Укажите название или адрес проекта, до ' + referenceLimit + ' символов.');
+  return { topic: 'protection', project, comment: commentText(values.comment) };
 }
 
 export function replyFields(values, currentMinute = minskMinute()) {
@@ -95,16 +101,18 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   const rows = state.inquiries ?? [];
   const row = rows.find(request => request.id === action.id);
   const staff = user.role === 'logist' || user.role === 'admin';
-  if (action.type === 'ask') {
+  if (action.type === 'ask' || action.type === 'protection') {
+    const protection = action.type === 'protection';
     const shopId = user.role === 'admin' ? action.shop : user.shop;
     requireValue(user.role !== 'logist' && state.shops.some(shop => shop.id === shopId), 'Отправьте запрос из кабинета партнёра.');
     if (row) {
-      requireValue(row.author === user.id && row.shop === shopId, 'Не удалось отправить запрос.');
+      requireValue(row.author === user.id && row.shop === shopId && row.sku === action.sku && row.source === action.source
+        && (row.topic === 'protection') === protection, 'Не удалось отправить запрос.');
       return row;
     }
     const product = state.stock.find(item => item.sku === action.sku && item.source === action.source);
     requireValue(product, 'Позиция больше не найдена в каталоге.');
-    const fields = inquiryFields(action, today);
+    const fields = protection ? protectionFields(action) : inquiryFields(action, today);
     const shortName = productTerms?.shortName || product.shortName;
     const next = {
       id: action.id, number: rows.reduce((last, entry) => Math.max(last, entry.number), 0) + 1,
@@ -125,6 +133,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   if (action.type === 'reply') {
     requireValue(staff, 'Ответ доступен логисту.');
     requireValue(!row.orderId && row.revision === action.revision, 'Запрос обновился. Откройте его ещё раз.');
+    requireValue(row.topic !== 'protection' || action.kind === 'message', 'Напишите ответ по защите проекта.');
     const reply = { ...replyFields(action, minskMinute(now)), answeredAt: now.toISOString(), authorRole: user.role };
     if (row.reply) (row.previousReplies ??= []).push(row.reply);
     row.reply = reply;
@@ -132,6 +141,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     return row;
   }
   requireValue(action.type === 'convert' && !staff, 'Оформление доступно партнёру.');
+  requireValue(row.topic !== 'protection', 'Оформить заказ можно по предложению поставки.');
   if (row.orderId) return row;
   requireValue(row.reply?.kind === 'available' && row.revision === action.revision, 'Проверьте актуальный ответ логиста.');
   const expiry = offerExpiryMessage(row.reply, minskMinute(now));

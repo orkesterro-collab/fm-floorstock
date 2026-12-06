@@ -81,6 +81,26 @@ test('a comment on an unstocked item needs neither a date nor a quantity and cre
   assert.deepEqual(visible(state, staff).inquiries, [row]);
 });
 
+test('project protection keeps the project, product and staff replies together across reloads', () => {
+  const { state, partner, ask, change } = fixture();
+  const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', comment: '' };
+  const operator = { id: 'fs', role: 'admin' };
+  const orderCount = state.orders.length;
+  assert.throws(() => change(partner, { ...request, project: '   ' }), /проект/);
+  const row = change(partner, request);
+  assert.equal(change(partner, request), row);
+  assert.deepEqual([row.topic, row.project, row.sku, row.source], ['protection', 'Дом на Лесной', ask.sku, ask.source]);
+  assert.throws(() => change(partner, ask));
+  assert.throws(() => change(operator, { type: 'reply', id: row.id, revision: 1, kind: 'available' }));
+  change(operator, { type: 'reply', id: row.id, revision: 1, kind: 'message', comment: 'Проект принят на рассмотрение.' });
+  const [saved] = visible(JSON.parse(JSON.stringify(state)), partner).inquiries;
+  assert.equal(saved.project, row.project);
+  assert.equal(saved.reply.comment, 'Проект принят на рассмотрение.');
+  assert.equal(unreadReplyCount(saved, partner), 1);
+  assert.throws(() => change(partner, { type: 'convert', id: row.id, revision: 2 }));
+  assert.equal(state.orders.length, orderCount);
+});
+
 test('validates only supplied fields and accepts local decimal input', () => {
   assert.deepEqual(inquiryFields({qty: '32,5'}, '2026-12-01'), {qty: 32.5, neededOn: '', comment: ''});
   assert.equal(inquiryFields({neededOn: '2026-12-01'}, '2026-12-01').neededOn, '2026-12-01');

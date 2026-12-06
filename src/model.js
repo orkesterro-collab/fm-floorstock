@@ -263,10 +263,11 @@ export function apply(s,u,a){
   }
   const unit = x.unit || prior.get(sku)?.unit;
   const shortName = x.shortname ?? x.shortName ?? prior.get(sku)?.shortName;
+  const retail = x.retail === undefined ? prior.get(sku)?.retail : x.retail;
   const resources = productResources(x.photo_url ?? prior.get(sku)?.photoUrl, x.collection_url ?? prior.get(sku)?.collectionUrl);
   check(!x.photo_url || resources.photoUrl, 'Проверьте ссылку на фото в строке ' + sku + '.');
   check(!x.collection_url || resources.collectionUrl, 'Проверьте ссылку на материалы коллекции в строке ' + sku + '.');
-  return {sku,name:word(x.name),...(shortName && {shortName:word(shortName)}),...resources,type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
+  return {sku,name:word(x.name),...(shortName && {shortName:word(shortName)}),...resources,type:word(x.type||'Покрытие'),qty:fixed(x.qty,3),price:x.price==null?null:fixed(x.price,2),...(retail != null && { retail: fixed(retail, 2) }),source,pack,supplyType,prepayment,...(unit && {unit:word(unit)}),exampleTerms: !!prior.get(sku)?.exampleTerms && (x.supplytype === undefined || x.prepayment === undefined)};
  });
  s.stock=s.stock.filter(x=>x.source!==source).concat(rows);s.feeds[source]=new Date().toISOString();return}
  if(a.type==='order'){check(admin,'Статусы передаёт Флорсток');const o=a.order,shop=s.shops.find(x=>x.id===o.shop),status=normalizeOrderStage(o.status);

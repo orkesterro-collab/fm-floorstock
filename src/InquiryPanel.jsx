@@ -1,4 +1,5 @@
 import { OrderReferenceField } from './OrderContents';
+import { referenceLimit } from './order-items';
 import { OrderCommentField } from './OrderNotes';
 import { commentLimit } from './order-comments';
 import { useEffect, useRef, useState } from 'react';
@@ -40,13 +41,14 @@ function statusLabel(row) {
 function RequestDetails({ row }) {
   const timing = row.earliestDelivery ? 'Ближайшая дата поставки' : row.neededOn && 'к ' + dateLabel(row.neededOn);
   return <div className="inquiry-details">
+    {row.topic === 'protection' && <p>Проект · <strong>{row.project}</strong></p>}
     {(row.qty != null || timing) && <p>{[row.qty != null && area(row.qty, row.unit), timing]
       .filter(Boolean).join(row.earliestDelivery ? ' · ' : ' ')}</p>}
     {row.comment && <p className="inquiry-text">{row.comment}</p>}
   </div>;
 }
 
-function ReplyDetails({ reply, unit }) {
+function ReplyDetails({ reply, unit, topic }) {
   if (reply.kind === 'available') return <div className="inquiry-response supply-offer">
     <strong>Можем поставить {area(reply.qty, unit)}</strong>
     <dl className="offer-terms">
@@ -58,7 +60,7 @@ function ReplyDetails({ reply, unit }) {
     {reply.comment && <div className="offer-comment"><span>Комментарий</span><p className="inquiry-text">{reply.comment}</p></div>}
   </div>;
   return <div className="inquiry-response">
-    <strong>{replyLabels[reply.kind]}</strong>
+    <strong>{topic === 'protection' ? 'Ответ по защите проекта' : replyLabels[reply.kind]}</strong>
     {reply.kind === 'checking' && <p>Ответ до {dateLabel(reply.answerBy)}</p>}
     {reply.comment && <p className="inquiry-text">{reply.comment}</p>}
   </div>;
@@ -67,7 +69,7 @@ function ReplyDetails({ reply, unit }) {
 function InquiryReplies({ row, staff, viewerId, onRead, expandLatest }) {
   const replies = inquiryReplies(row);
   return replies.map((reply, index) => {
-    if (staff && index === replies.length - 1) return <ReplyDetails key={index} reply={reply} unit={row.unit} />;
+    if (staff && index === replies.length - 1) return <ReplyDetails key={index} reply={reply} unit={row.unit} topic={row.topic} />;
     const unread = !staff && !reply.readBy?.includes(viewerId);
     const author = { admin: 'Ответ оператора', logist: 'Ответ логиста' }[reply.authorRole] || 'Ответ';
     return <details key={index} className="inquiry-reply" open={expandLatest && index === replies.length - 1 ? true : undefined} onToggle={event => {
@@ -78,7 +80,7 @@ function InquiryReplies({ row, staff, viewerId, onRead, expandLatest }) {
         {unread && <span className="reply-new">Новый</span>}
       </span>{index === replies.length - 1 && !row.orderId && reply.decisionBy &&
         <small className="reply-deadline-preview">Решение до {deadlineLabel(reply.decisionBy)} по Минску</small>}</summary>
-      <ReplyDetails reply={reply} unit={row.unit} />
+      <ReplyDetails reply={reply} unit={row.unit} topic={row.topic} />
     </details>;
   }).reverse();
 }
@@ -97,7 +99,7 @@ export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onRe
     {filtered.map(row => {
       const expiry = offerExpiryMessage(row.reply, minute);
       return <article className="card inquiry-card" key={row.id}>
-        <div className="inquiry-card-top"><span>Запрос № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span><span className="inquiry-status">{statusLabel(row)}</span></div>
+        <div className="inquiry-card-top"><span>{row.topic === 'protection' ? 'Запрос защиты' : 'Запрос'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span><span className="inquiry-status">{statusLabel(row)}</span></div>
         <h2>{row.sku} {row.name}</h2>
         {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
         {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
@@ -116,7 +118,7 @@ export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onRe
     })}
     {!filtered.length && <div className="empty-state"><MessageSquare size={28} aria-hidden="true" />
       <h3>{rows.length ? 'Таких запросов пока нет' : staff ? 'Входящих запросов пока нет' : 'У вас пока нет запросов'}</h3>
-      {!staff && !rows.length && <><p>Раскройте товар в остатках и нажмите «Запрос логисту».</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
+      {!staff && !rows.length && <><p>В карточке товара можно обратиться к логисту или запросить защиту проекта.</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
     </div>}
   </section>;
 }
@@ -148,15 +150,19 @@ function RequestFields({ unit, today }) {
   </div>;
 }
 
-function CommentField({ isReply, required = false, initial = '' }) {
+function CommentField({ isReply, required = false, initial = '', placeholder }) {
   return <label className="field"><span>{isReply ? 'Комментарий к ответу' : 'Комментарий'}</span>
     <textarea name="comment" rows={3} maxLength={commentLimit} required={required} defaultValue={initial}
-      placeholder={isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь'} /></label>;
+      placeholder={placeholder ?? (isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь')} /></label>;
 }
 
 function ReplyForm({ row, minute }) {
   const previous = row.reply;
   const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn || row.earliestDelivery ? 'available' : 'message'));
+  if (row.topic === 'protection') return <>
+    <RequestDetails row={row} /><input type="hidden" name="kind" value="message" />
+    <CommentField isReply required initial={previous?.comment} />
+  </>;
   return <>
     <RequestDetails row={row} />
     <label className="field"><span>Вариант ответа</span>
@@ -183,7 +189,7 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
   const { mode, item, row } = panel;
   const minute = useMinskMinute(asOf);
   const expiry = mode === 'convert' ? offerExpiryMessage(row.reply, minute) : '';
-  const title = { ask: 'Запрос логисту', reply: 'Ответ на запрос', convert: 'Заказ по запросу' }[mode];
+  const title = { ask: 'Запрос логисту', protection: 'Запрос защиты', reply: 'Ответ на запрос', convert: 'Заказ по запросу' }[mode];
   const unit = (row || item).unit || 'м²';
   const price = orderPrice(product);
   useEffect(() => {
@@ -211,13 +217,19 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
       <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3>{(row || item).sku} {(row || item).name}</h3></div>
       {mode === 'ask' && <><RequestFields unit={unit} today={minute.slice(0, 10)} /><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
+      {mode === 'protection' && <>
+        <label className="field"><span>Название или адрес проекта</span>
+          <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны», корпус 2" /></label>
+        <CommentField placeholder="Что учесть при рассмотрении проекта?" />
+        <p className="form-note">В демо обращение сохранится в разделе «Запросы» этого браузера.</p>
+      </>}
       {mode === 'reply' && <ReplyForm row={row} minute={minute} />}
       {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />
         <dl className="detail-list"><div><dt>Опт за {unit}</dt><dd>{price == null ? 'Уточняется' : cash(price)}</dd></div>
           <div><dt>Сумма заказа</dt><dd>{price == null ? 'Уточняется' : cash(Math.round(row.reply.qty * Math.round(price * 100)) / 100)}</dd></div></dl>
         <OrderCommentField />{asOf && <p className="form-note">Заказ сохранится только в этом примере.</p>}</>}
       {(error || expiry) && <p className="form-error" role="alert">{error || expiry}</p>}
-      <button className="primary-button" type="submit" disabled={busy || !!expiry}>{busy ? 'Сохраняем…' : { ask: 'Отправить запрос', reply: 'Отправить ответ', convert: 'Подтвердить заказ' }[mode]}</button>
+      <button className="primary-button" type="submit" disabled={busy || !!expiry}>{busy ? 'Сохраняем…' : { ask: 'Отправить запрос', protection: 'Отправить запрос', reply: 'Отправить ответ', convert: 'Подтвердить заказ' }[mode]}</button>
     </form>
   </dialog>;
 }

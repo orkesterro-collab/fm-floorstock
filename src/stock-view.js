@@ -17,6 +17,10 @@ export function stockForDisplay(raw) {
   };
   if (supplier) return item;
   if (raw.sku === '3456' && raw.name === 'Spc Floor Granit Дуб мироока') {
+    if (item.exampleTerms && item.retail == null && (item.unit || 'м²') === 'м²') {
+      item.retail = 1655;
+      item.exampleRetail = true;
+    }
     if (raw.qty === 248.6) {
       item.warehouses = [{ name: 'Матусевича', qty: 200 }, { name: 'СРП', qty: 48.6 }];
     }
@@ -24,7 +28,6 @@ export function stockForDisplay(raw) {
     item.incoming = { warehouse: 'СРП', qty: 43, date: '2026-12-15' };
     item.factory = {
       availableLabel: 'Более 100 м²', incomingQty: 700, incomingDate: '2026-12-24',
-      note: 'Поставка каждую неделю.',
     };
   } else if (raw.sku === 'PP-208' && raw.name === 'Дуб натуральный') {
     item.factory = { supplyFrom: '2026-12-24' };

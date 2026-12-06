@@ -347,7 +347,10 @@ export default function App() {
       go('Заказы'); setNotice('Оформлен заказ ' + saved.orderId);
       if (onlyMine && linkedOrder && linkedOrder.seller !== user.id) openModal('Заказ', linkedOrder);
     }
-    else if (mode === 'ask') setNotice({ message: 'Запрос № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
+    else if (mode === 'ask' || mode === 'protection') {
+      const title = mode === 'protection' ? 'Запрос защиты' : 'Запрос';
+      setNotice({ message: title + ' № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
+    }
     else setNotice('Ответ сохранён');
   }
   async function readReply(row, replyIndex) {
@@ -498,7 +501,7 @@ export default function App() {
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={reportMonth} sold={sold} target={target} /></section>
       </>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
-        onAsk={item => setInquiryPanel({mode: 'ask', id: demoId(), item})} onInquiries={() => go('Запросы')}
+        onAsk={(item, mode) => setInquiryPanel({mode, id: demoId(), item})}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
       {page === 'Запросы' && <InquiryList key={JSON.stringify([shopId, user.id])} rows={inquiries} staff={!partner} viewerId={user.id}
         people={state.people} shops={state.shops} onRead={readReply}
@@ -605,8 +608,8 @@ export default function App() {
                 {modal === 'Импорт остатков' && <>
                   <Field label="Название поставщика"><input name="source" maxLength={140} placeholder="Например, Север" required /></Field>
                   <Field label="CSV-файл в UTF-8"><input className="file-input" type="file" name="file" accept=".csv,text/csv" required /></Field>
-                  <p className="sheet-description">Обязательные колонки — <code>sku</code>, <code>name</code> и <code>qty</code>. Количество — в м². Для фото используйте <code>photo_url</code>, для папки коллекции — <code>collection_url</code>. Импорт заменит остатки этого поставщика в демо.</p>
-                  <a className="download-link" download="supplier-example.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent('\uFEFFsku;name;qty;type;price;photo_url;collection_url\nEV-101;Дуб Вирдия светлый;48,5;Ламинат;67;;')}`}><FileText size={18} />Скачать пример CSV</a>
+                  <p className="sheet-description">Обязательные колонки — <code>sku</code>, <code>name</code> и <code>qty</code>. Для розничной цены в BYN используйте <code>retail</code>, для фото — <code>photo_url</code>, для папки коллекции — <code>collection_url</code>. Импорт заменит остатки этого поставщика в демо.</p>
+                  <a className="download-link" download="supplier-example.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent('\uFEFFsku;name;qty;type;price;retail;photo_url;collection_url\nEV-101;Дуб Вирдия светлый;48,5;Ламинат;67;;;')}`}><FileText size={18} />Скачать пример CSV</a>
                 </>}
                 {modal === 'Новый заказ' && <>
                   <Field label="Номер заказа"><input name="id" maxLength={160} defaultValue={`ФС-${Date.now().toString().slice(-7)}`} required /></Field>

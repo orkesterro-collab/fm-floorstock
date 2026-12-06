@@ -33,43 +33,7 @@
   font-size: .875rem;
 }
 
-.inventory-filters, .inventory-count {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.inventory-filters {
-  flex-wrap: wrap;
-  margin-block: 4px 0;
-}
-
-.inventory-filters button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 0 13px;
-  border: 1px solid #c5c5c5;
-  border-radius: 9px;
-  background: #fff;
-  font-size: .875rem;
-}
-
-.inventory-filters button[aria-pressed="true"] {
-  border-color: var(--forest);
-  background: #ebebeb;
-  color: var(--forest-dark);
-}
-
-.inventory-count {
-  justify-content: space-between;
-  min-height: 22px;
-  margin-bottom: 2px;
-  color: var(--muted);
-  font-size: .8125rem;
-}
+.inventory-import { margin-block: 8px; }
 
 .inventory-card {
   position: relative;
@@ -92,50 +56,57 @@
 @media (prefers-reduced-motion: reduce) {
   .inventory-card::after { transition: none; }
 }
-.inventory-card h2 { margin: 0; font-size: 1rem; line-height: 1.2; }
-.inventory-summary {
+.inventory-card h2 { grid-area: name; margin: 0; font-size: 1rem; line-height: 1.2; }
+.inventory-card-head {
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-  gap: 6px;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 50px 44px 44px;
+  grid-template-areas: "name name name name name" "qty price kinds expand add";
+  gap: 2px 4px;
   align-items: center;
 }
-.inventory-availability { font-size: .83rem; }
-.inventory-availability strong { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
-.inventory-actions { display: flex; align-items: center; gap: 4px; }
+.inventory-availability { grid-area: qty; font-size: 1.05rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.inventory-retail {
+  grid-area: price; min-width: 0; padding-inline-start: 7px; border-inline-start: 1px solid #bdbdbd;
+  font-size: .875rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.inventory-price-unit, .inventory-price-empty { color: #606060; font-size: .75rem; font-weight: 500; }
+.inventory-price-unit { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.stock-kind-icons { grid-area: kinds; display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.stock-kind-icons span, .stock-kind-icons svg { display: block; }
 .stock-info { margin-left: auto; display: grid; place-items: center; width: 40px; height: 40px; }
 .stock-legend { list-style: none; margin: 0; }
 .stock-legend li { display: flex; gap: 12px; align-items: center; }
 .stock-legend svg { flex-shrink: 0; }
-.inventory-terms { display: grid; justify-items: end; gap: 1px; margin-right: 3px; font-size: .75rem; }
-.inventory-terms span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .inventory-disclosure {
+  grid-area: expand;
   border: 1px solid #aaa;
   border-radius: 5px;
   background: white;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
 }
 .inventory-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
 .inventory-shipment { color: var(--muted); font-size: .81rem; line-height: 1.25; }
+.inventory-in-cart { text-align: right; font-size: .75rem; line-height: 1.25; font-weight: 600; }
 .inventory-add {
+  grid-area: add;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  max-width: 100px;
-  min-height: 36px;
-  min-width: 36px;
-  padding: 4px 8px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: 5px;
   background: #424242;
   color: white;
   font-size: .8rem;
   line-height: 1.15;
 }
-.inventory-screen .stock-list { gap: 4px; }
+.inventory-screen .stock-list { gap: 4px; margin-top: 8px; }
 .inventory-search .search-field { min-height: 36px; }
 .inventory-add:disabled {
   cursor: default;
@@ -154,25 +125,35 @@
 .factory-stock dl > div { flex: 1; padding-inline: 6px; }
 .factory-stock dl > div + div { border-left: 1px solid var(--line); }
 .factory-stock dd { margin: 1px 0 0; font-weight: 700; }
-.warehouse-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: .72rem; color: var(--muted); }
+.warehouse-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; font-size: .75rem; color: var(--muted); }
 .warehouse-foot:not(:empty) { padding-top: 4px; border-top: 1px solid var(--line); }
-.inventory-detail-actions, .inventory-resources {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+.product-prepayment { display: inline-flex; align-items: center; gap: 4px; }
+.inventory-detail-actions {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: stretch; gap: 4px; margin-top: 6px;
 }
-.inventory-detail-actions { margin-top: 6px; }
-.inventory-detail-actions .inquiry-button { margin-inline-start: auto; }
+.inventory-resources { display: flex; align-items: center; gap: 2px; }
+.inventory-detail-actions .inquiry-button {
+  min-width: 0; min-height: 44px; padding: 3px 4px; gap: 4px;
+  font-size: .8125rem; line-height: 1.15; overflow-wrap: normal;
+}
 .inventory-resource {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-height: 40px; padding: 4px 8px; border: 1px solid #c5c5c5; border-radius: 7px;
-  background: #fff; color: #303030; text-decoration: none; font-size: .8125rem; font-weight: 600;
+  display: grid; place-items: center; width: 44px; height: 44px;
+  padding: 0; border: 1px solid var(--stock-border); border-radius: 7px;
+  background: #fff; color: #303030; text-decoration: none;
 }
 .inventory-resource:active, .inventory-resource[aria-expanded="true"] { background: #f2f2f2; }
 .inventory-resource.pending-resource { color: #666; }
 .inventory-resource-notice { margin: 0; color: var(--muted); font-size: .8125rem; }
 .inventory-resource-notice:not(:empty) { margin-top: 5px; }
-@media (max-width: 380px) {
-  .inventory-resource { padding-inline: 6px; }
-  .inventory-detail-actions .inquiry-button { padding-inline: 8px; gap: 4px; }
+@media (max-width: 399px) {
+  .inventory-detail-actions .inquiry-button svg { display: none; }
+}
+@media (max-width: 379px) {
+  .inventory-card-head {
+    grid-template-columns: 5.25rem minmax(0, 1fr) 44px 44px;
+    grid-template-areas: "name name kinds kinds" "qty price expand add";
+  }
 }
 .inventory-empty {
   display: grid;
@@ -180,5 +161,3 @@
   gap: 8px;
   padding: 24px 14px;
 }
-
-.stock-kind-icons { display: flex; align-items: center; gap: 4px; }

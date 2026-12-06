@@ -4,6 +4,7 @@ import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visib
 import { exampleDraft, orderItems, orderLineName } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, missedAlert, orderAlerts, overdueOrderDeadline, paymentAlert, shippingAlert, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
+import { stockForDisplay } from '../src/stock-view.js';
 import { minskDay } from '../src/inquiries.js';
 import { decidePicking } from '../src/picking.js';
 
@@ -534,6 +535,20 @@ test('existing demo cabinets gain dispatch examples once without assigning wareh
  const previous = structuredClone(state.orders);
  updateDemoCatalogue(state);
  assert.deepEqual(state.orders, previous);
+});
+
+test('stock displays the retail price independently of wholesale and preserves imported retail on quantity updates', () => {
+ const seeded = { sku:'3456', name:'Spc Floor Granit Дуб мироока', source:'1С УТ · Минск', exampleTerms:true, qty:1, price:67 };
+ assert.equal(stockForDisplay(seeded).retail, 1655);
+ assert.equal(stockForDisplay({...seeded, retail:120.5}).retail, 120.5);
+ assert.equal(stockForDisplay({...seeded, exampleTerms:false}).retail, undefined);
+ const state = fixture(), source = 'Поставщик · Импорт';
+ const load = csv => apply(state, admin, {type:'stock', source, rows:parseCsv(csv)});
+ load('sku;name;qty;price;retail\n3456;Покрытие;1000;67;125,50');
+ load('sku;name;qty;price\n3456;Покрытие;5;68');
+ assert.deepEqual([state.stock[0].retail, state.stock[0].price], [125.5, 68]);
+ load('sku;name;qty;price;retail\n3456;Покрытие;1;68;');
+ assert.equal(stockForDisplay(state.stock[0]).retail, undefined);
 });
 
 test('CSV supports BOM, Unicode, both delimiters, CRLF and escaped multiline fields', () => {

@@ -57,6 +57,7 @@ export function parseCsv(input) {
    if (!/^\+?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) || !Number.isFinite(result) || result < 0 || result > 1e9) throw Error('Проверьте значение ' + label + ' в строке ' + line);
    return result;
   };
-  return { ...item, qty: number(item.qty, 'количества'), price: item.price ? number(item.price, 'цены') : null };
+  return { ...item, qty: number(item.qty, 'количества'), price: item.price ? number(item.price, 'цены') : null,
+   ...(Object.hasOwn(item, 'retail') && { retail: item.retail ? number(item.retail, 'розничной цены') : null }) };
  });
 }
