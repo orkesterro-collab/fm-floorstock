@@ -67,7 +67,8 @@ export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, 
             aria-label={count === undefined ? title : title + ' · ' + count}
             className={'order-key' + (status === readyStatus ? ' ready-key' : status === dispatchFilter ? ' dispatch-key' : '')}
             onClick={() => toggle(status)}>
-            {count === undefined ? <OrderSymbol status={status} size={22} /> : <>
+            {count === undefined ? <><OrderSymbol status={status} size={22} />
+              <span className="desktop-label">{title}</span></> : <>
               <span className="order-key-total"><OrderSymbol status={status} size={23} /><b>{count}</b></span>
               <span className="order-key-label">{title}</span>
             </>}

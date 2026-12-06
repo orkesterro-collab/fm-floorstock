@@ -1,5 +1,7 @@
 import { sentStatus, validDate } from './order-status.js';
 import { orderPrice, orderReference, referenceLimit } from './order-items.js';
+import { productDescription } from './product-description.js';
+import { catalogueProduct } from './stock-view.js';
 import { commentText, initialOrderComment } from './order-comments.js';
 export { orderPrice } from './order-items.js';
 
@@ -113,11 +115,12 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     const product = state.stock.find(item => item.sku === action.sku && item.source === action.source);
     requireValue(product, 'Позиция больше не найдена в каталоге.');
     const fields = protection ? protectionFields(action) : inquiryFields(action, today);
-    const shortName = productTerms?.shortName || product.shortName;
+    const listed = catalogueProduct(product, productTerms);
+    const shortName = listed.shortName;
     const next = {
       id: action.id, number: rows.reduce((last, entry) => Math.max(last, entry.number), 0) + 1,
-      sku: product.sku, source: product.source, name: productTerms?.name || product.name, ...(shortName && {shortName}),
-      unit: productTerms?.unit || product.unit || 'м²', shop: shopId, author: user.id,
+      sku: product.sku, source: product.source, name: listed.name, ...(shortName && {shortName}), ...productDescription(listed),
+      unit: listed.unit || 'м²', shop: shopId, author: user.id,
       ...fields, createdAt: now.toISOString(), revision: 1, reply: null, orderId: '',
     };
     state.inquiries = [next, ...rows];
@@ -147,7 +150,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   const expiry = offerExpiryMessage(row.reply, minskMinute(now));
   requireValue(!expiry, expiry);
   const current = state.stock.find(item => item.sku === row.sku && item.source === row.source);
-  const product = current && { ...current, ...productTerms };
+  const product = current && catalogueProduct(current, productTerms);
   const price = orderPrice(product);
   const base = 'ЗЛ-' + String(row.number).padStart(4, '0');
   let id = base;
@@ -157,6 +160,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   state.orders.push({
     id, reference: orderReference(action.reference), shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
     ...initialOrderComment(action.orderComment, user, now),
+    ...productDescription(product), ...productDescription(row),
     sku: row.sku, source: row.source, name: row.name, ...(shortName && {shortName}), unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
     ...(product?.brandId && {brandId:product.brandId}), ...(product?.utFolderId && {utFolderId:product.utFolderId}),

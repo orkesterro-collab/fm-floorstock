@@ -1,3 +1,4 @@
+import ProductName from './ProductName';
 import { OrderReferenceField } from './OrderContents';
 import { referenceLimit } from './order-items';
 import { OrderCommentField } from './OrderNotes';
@@ -100,7 +101,7 @@ export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onRe
       const expiry = offerExpiryMessage(row.reply, minute);
       return <article className="card inquiry-card" key={row.id}>
         <div className="inquiry-card-top"><span>{row.topic === 'protection' ? 'Запрос защиты' : 'Запрос'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span><span className="inquiry-status">{statusLabel(row)}</span></div>
-        <h2>{row.sku} {row.name}</h2>
+        <h2><ProductName item={row} compactSku /></h2>
         {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
         {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
         <RequestDetails row={row} />
@@ -214,7 +215,7 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
     <header className="sheet-heading"><h2 id="inquiry-title">{title}</h2>
       <button className="square-button" type="button" autoFocus disabled={busy} onClick={close} aria-label="Закрыть окно"><X size={20} /></button></header>
     <form className="sheet-content inquiry-form" onSubmit={submit}>
-      <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3>{(row || item).sku} {(row || item).name}</h3></div>
+      <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3><ProductName item={row || item} compactSku /></h3></div>
       {mode === 'ask' && <><RequestFields unit={unit} today={minute.slice(0, 10)} /><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
       {mode === 'protection' && <>

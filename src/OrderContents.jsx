@@ -1,4 +1,5 @@
 import { orderItems, orderLineName, referenceLimit } from './order-items';
+import ProductName from './ProductName';
 import { minskDay } from './inquiries';
 
 const quantity = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 10 });
@@ -25,7 +26,7 @@ export default function OrderContents({ order, detailed = false, showCosts = fal
   if (!detailed) {
     return <ul className="order-lines" aria-label={'Состав заказа ' + order.id}>
       {items.map((line, index) => <li key={index}>
-        <span className="order-line-name" title={line.name}>{orderLineName(line)}</span>
+        <span className="order-line-name"><ProductName item={line} compact={orderLineName(line)} /></span>
         <span className="order-line-qty">{quantity.format(line.qty)} {line.unit || 'м²'}</span>
       </li>)}
     </ul>;
@@ -35,7 +36,7 @@ export default function OrderContents({ order, detailed = false, showCosts = fal
     <tbody>{items.map((line, index) => {
       const itemInfo = [line.sku, line.warehouse !== order.warehouse && line.warehouse].filter(Boolean).join(' · ');
       return <tr key={index}>
-        <th scope="row">{line.name || line.sku}{itemInfo && <small>{itemInfo}</small>}</th>
+        <th scope="row"><ProductName item={line} compact={line.name || line.sku} showSku={false} />{itemInfo && <small>{itemInfo}</small>}</th>
         <td>{quantity.format(line.qty)} <span className="order-item-unit">{line.unit || 'м²'}</span></td>
         <td>{priceText(line.unitPrice)}{showCosts && Number.isFinite(line.unitCost) &&
           <small><abbr title="Себестоимость за единицу">Себ.</abbr> {priceText(line.unitCost)}</small>}</td>

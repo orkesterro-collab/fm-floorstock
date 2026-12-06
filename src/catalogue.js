@@ -19,13 +19,18 @@ function indexRows(rows) {
     const boards = Number(row['Штук в упаковке']) || 1;
     if (!(area > 0) || !Number.isInteger(boards) || boards < 1 || bySku.has(sku)) throw Error('Проверьте фасовку и артикулы');
     const shortName = String(row['Короткое название'] ?? '').trim();
+    const workName = String(row['Рабочее название'] || row['Название для работы'] || row['Рабочее наименование'] || '').trim();
+    const printName = String(row['Название для печати'] || row['Наименование для печати'] || '').trim();
+    const dimensions = String(row['Размеры'] || row['Размеры, мм'] || '').trim();
+    const size = dimensions && row['Размеры, мм'] && !/мм/i.test(dimensions) ? dimensions + ' мм' : dimensions;
     const retail = readPrice(row['РРЦ, BYN']);
     bySku.set(sku, { name: row['Товар'], ...(shortName && {shortName}), type: row['Категория'], supplyType: row['Тип товара'],
+      ...(workName && {workName}), ...(printName && {printName}), ...(size && {dimensions: size}),
       ...productResources(row['Фото'], row['О коллекции']),
       prepayment: parsePrepayment(row['Предоплата, %']) ?? null,
       wholesale: readPrice(row['Опт, BYN']), promo: readPrice(row['Акция, BYN']), ...(retail != null && { retail }),
       unit: row['Базовая ед.'], exampleTerms: row['Данные'] === 'Пример',
-      pack: { area, boards, split, label: row['Ед. отгрузки'] || 'уп.', piece: row['Доп. ед.'] || 'шт.', demo: row['Данные'] === 'Пример' } });
+      pack: { area, boards, split, ...(!Number(row['Штук в упаковке']) && {boardsKnown:false}), label: row['Ед. отгрузки'] || 'уп.', piece: row['Доп. ед.'] || 'шт.', demo: row['Данные'] === 'Пример' } });
   }
   return bySku;
 }

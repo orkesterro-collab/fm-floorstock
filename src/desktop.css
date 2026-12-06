@@ -1,0 +1,154 @@
+.product-work, .desktop-label, .desktop-archive, .bottom-nav > .desktop-nav-home { display: none; }
+.overview-layout, .overview-column { display: contents; }
+
+@media (min-width: 600px) and (max-width: 959px) {
+  .app-frame, .bottom-nav { width: min(100%, 740px); max-width: 740px; }
+}
+
+@media (min-width: 960px) {
+  :root { --desktop-width: 1560px; --gutter: clamp(28px, 3.1vw, 64px); }
+  .app-frame { max-width: none; border: 0; box-shadow: none; background: #f7f8f6; }
+  .app-header {
+    gap: 14px; min-height: 70px; border-bottom: 1px solid #d8dbd6;
+    padding: 0 max(var(--gutter), calc((100% - var(--desktop-width)) / 2));
+  }
+  .app-header::after { display: none; }
+  .app-header .brand {
+    flex: 1 1 0; min-width: 8rem; margin: 0; font-size: clamp(1.15rem, 1.7vw, 1.65rem);
+  }
+  .app-header .bottom-nav {
+    position: static; inset: auto; transform: none; flex: none; display: flex; align-items: center;
+    gap: 2px; padding: 0; width: auto; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  }
+  .bottom-nav > button, .bottom-nav > .desktop-nav-home {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
+    padding: 6px clamp(7px, .75vw, 14px); border-radius: 7px; font-size: .9375rem; color: #50574f;
+  }
+  .bottom-nav > button:hover { background: #f0f2ee; }
+  .bottom-nav > button[aria-current] { background: #e9eee8; color: #274735; }
+  .bottom-nav .nav-icon { display: contents; }
+  .bottom-nav .nav-icon svg, .bottom-nav > button > svg { width: 18px; height: 18px; flex: none; }
+  .bottom-nav .nav-count {
+    position: static; order: 1; height: 18px; min-width: 18px; padding-inline: 4px;
+    border: 0; font-size: .65rem; background: #657066;
+  }
+  .bottom-nav .unread-count { background: #ad3543; }
+  .app-header .stock-info { margin: 0; color: #586057; }
+  .app-header .header-draft {
+    margin: 0; min-height: 40px; padding: 0 12px; border: 1px solid #ccd2ca; border-radius: 8px;
+    background: #fff; gap: 7px; font-size: .875rem;
+  }
+  .header-draft svg { width: 20px; height: 20px; }
+  .desktop-label { display: inline; }
+  .app-frame > .main-content {
+    width: min(calc(100% - 2 * var(--gutter)), 1120px); margin-inline: auto;
+    padding: 28px 0 54px; min-width: 0; overflow: visible;
+  }
+  .app-frame > :is(.orders-page, .stock-page, [data-page="Обзор"], [data-page="Запросы"]) {
+    width: min(calc(100% - 2 * var(--gutter)), var(--desktop-width));
+  }
+  .desktop-page-title.visually-hidden {
+    position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+  }
+  .desktop-page-title, .page-heading h1, .order-archive-heading h1 {
+    margin: 0; color: #222822; font-size: clamp(1.85rem, 2vw, 2.4rem); line-height: 1.18; letter-spacing: -.045em;
+  }
+  :is(.stock-page, [data-page="Обзор"]) > .desktop-page-title { margin-bottom: 20px; }
+  .orders-page .search-controls {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 440px) auto;
+    align-items: center; gap: 16px 18px;
+  }
+  .orders-page .search-field { grid-column: 2; min-height: 42px; border-radius: 8px; }
+  .orders-page .search-controls:not(:has(.desktop-archive)) .search-field { grid-column: 2 / -1; }
+  .orders-page .search-field input { min-height: 40px; }
+  .desktop-archive {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding-inline: 10px;
+    color: #454e46; text-decoration: none; font-size: .875rem; font-weight: 600;
+  }
+  .desktop-archive:hover { text-decoration: underline; }
+  .orders-page .order-archive-link { display: none; }
+  .order-keys { grid-column: 1 / -1; gap: 8px; margin: 0 0 12px; min-width: 0; }
+  .order-key-bank {
+    width: fit-content; max-width: 100%;
+    grid-template-columns: auto auto auto repeat(2, minmax(150px, 1fr));
+  }
+  .order-key, .order-key.ready-key, .order-key.dispatch-key {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 43px; padding: 6px 15px; font-size: .875rem; font-weight: 600;
+  }
+  .order-key > svg, .order-key-total svg { width: 18px; height: 18px; }
+  .order-key-total { display: contents; }
+  .order-key-total b { order: 1; font-size: .8125rem; }
+  .order-key-label { font-size: inherit; }
+  .order-urgent-bank { gap: 6px; }
+  .urgent-key { min-height: 30px; padding: 4px 9px; border-radius: 6px; }
+  .order-list-scope { min-height: 36px; margin-top: 3px; border-top: 1px solid #d9ded7; padding-top: 7px; }
+  .order-list-scope [role="status"] { font-size: .9375rem; }
+  .order-mine { min-height: 30px; font-size: .875rem; }
+  .orders-page .order-list {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 18px; align-items: stretch;
+  }
+  .orders-page .order-card {
+    display: flex; flex-direction: column; min-width: 0; padding: 15px 18px;
+    border: 1px solid #d9ded7; border-radius: 12px;
+  }
+  .order-card:has(.order-card-open:hover) { border-color: #9da99e; }
+  .order-card-open { font-size: 1.0625rem; text-wrap: wrap; }
+  .order-deadlines { gap: 4px 16px; margin-block: 6px 5px; }
+  .order-card .order-lines { margin: 2px 0 9px; padding-block: 2px; border-block: 1px solid #eaede8; }
+  .order-lines li { align-items: start; gap: 14px; padding-block: 6px; }
+  .order-line-name { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .product-compact { display: none; }
+  .product-work, .product-work-title { display: block; min-width: 0; overflow-wrap: anywhere; }
+  .product-work-title { color: #303730; font-size: .9375rem; font-weight: 580; line-height: 1.35; }
+  .product-work-spec { display: block; margin-top: 2px; color: #586257; font-size: .8125rem; font-weight: 400; line-height: 1.35; }
+  .order-line-qty { padding-top: 1px; font-size: .9375rem; font-weight: 650; color: #2b332c; }
+  .order-meta { margin-top: auto; font-size: .8125rem; }
+  .order-card-bottom { align-items: center; }
+  .order-card .amount { font-size: 1.0625rem; }
+  .order-card > .order-alerts { margin-top: 6px; }
+  .dispatch-queue { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .dispatch-queue h3, .ready-warehouse h3 { font-size: 1rem; }
+  .ready-dispatch-bar { bottom: 18px; }
+  .inventory-search { max-width: 760px; grid-template-columns: 1fr 120px; }
+  .inventory-screen .stock-list { gap: 7px; margin-top: 16px; }
+  .inventory-card { padding: 10px 14px; background: #fff; }
+  .inventory-card-head {
+    grid-template: "name qty price kinds expand add" auto / minmax(0, 1fr) minmax(100px, .16fr) minmax(120px, .2fr) 56px 44px 44px;
+    column-gap: 12px;
+  }
+  .inventory-details { max-width: 920px; margin: 12px 0 2px; }
+  .overview-layout, .inquiries-page { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; align-items: start; }
+  .overview-column { display: grid; gap: 16px; min-width: 0; }
+  .overview-column > * { margin: 0; }
+  .partner-summary { min-height: 0; padding: 8px 18px; }
+  .partner-summary tr { height: 39px; }
+  .overview-column .sales-chart { max-height: 260px; }
+  .inquiries-page > :is(.inquiry-filters, .empty-state) { grid-column: 1 / -1; }
+  .inquiry-card { padding: 16px 18px; }
+  .people-list, .material-list, .points-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  .page-action { max-width: max-content; }
+  .bottom-sheet, .bottom-sheet.order-sheet, .bottom-sheet.train-sheet {
+    inset: 0; width: min(760px, calc(100vw - 72px)); max-width: none; height: fit-content;
+    max-height: min(86dvh, 920px); margin: auto; border: 1px solid #d3d8d1; border-radius: 14px;
+    box-shadow: 0 20px 75px #1c24233b;
+  }
+  .bottom-sheet.order-sheet { width: min(860px, calc(100vw - 72px)); }
+  .bottom-sheet .sheet-grip { display: none; }
+  .bottom-sheet .sheet-heading { padding: 12px 22px; cursor: default; touch-action: auto; user-select: text; }
+  .bottom-sheet .sheet-content { padding: 16px 22px 22px; }
+  .order-sheet .sheet-content { gap: 10px; }
+  .order-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .order-facts > div { padding-block: 6px; }
+  .order-detail-items th, .order-detail-items td { padding-block: 8px; }
+  .order-detail-items th:first-child { width: 54%; }
+  .order-detail-items th:nth-child(2) { width: 14%; }
+  .toast { bottom: 20px; }
+}
+
+@media (min-width: 960px) and (max-width: 1099px) {
+  .app-header { gap: 8px; }
+  .app-header .brand { min-width: 0; }
+  .bottom-nav > button, .bottom-nav > .desktop-nav-home { gap: 5px; padding-inline: 7px; font-size: .875rem; }
+  .header-draft .desktop-label { display: none; }
+}

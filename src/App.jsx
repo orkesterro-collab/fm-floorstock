@@ -19,7 +19,8 @@ import { changeCancellation } from './order-cancellation';
 import useOrderSheet from './useOrderSheet';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderItems, orderPrice, quoteDraft } from './order-items';
-import { dayMonth } from './stock-view';
+import { catalogueProduct, dayMonth } from './stock-view';
+import { describeOrders, productDescription } from './product-description';
 import { Chart } from './chart';
 import { parseCsv } from './csv';
 
@@ -222,7 +223,7 @@ export default function App() {
   const onlyMine = partner && minePreference;
   const catalogue = useCatalogue();
   const state = visible(sample, user);
-  state.stock = state.stock.map(row => ({...row, ...catalogue.rows.get(row.sku)}));
+  state.stock = state.stock.map(row => catalogueProduct(row, catalogue.rows.get(row.sku)));
   const shopId = admin ? state.shops.find(item => item.id === shop)?.id || state.shops[0]?.id || '' : user.shop;
   const cart = useOrderDraft(user.id, shopId);
   const { draft } = cart;
@@ -233,7 +234,7 @@ export default function App() {
   useEffect(() => {
     document.title = `${headerPartner} · Кабинет партнёра`;
   }, [headerPartner]);
-  const companyOrders = state.orders.filter(order => order.shop === shopId).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const companyOrders = describeOrders(state.orders.filter(order => order.shop === shopId), state.stock).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const myOrders = companyOrders.filter(order => order.seller === user.id);
   const pickingRequests = state.pickingRequests.filter(request => request.shop === shopId);
   const ownOrderIds = new Set(myOrders.map(order => order.id));
@@ -391,12 +392,12 @@ export default function App() {
       if (modal === 'Публикация') action = { type: 'publish', ...values };
       if (modal === 'Импорт остатков') { if (values.file.size > 1_600_000) throw new Error('Выберите CSV размером не больше 1,6 МБ.'); action = { type: 'stock', source: `Поставщик · ${values.source.trim()}`, rows: parseCsv(await values.file.text()) }; }
       if (modal === 'Новый заказ') {
-        const product = fresh.stock.map(item => ({ ...item, ...catalogue.rows.get(item.sku) }))
+        const product = fresh.stock.map(item => catalogueProduct(item, catalogue.rows.get(item.sku)))
           .find(item => item.sku === values.sku && orderPrice(item) != null);
         if (!product) throw new Error('У выбранного покрытия нет цены.');
         if (fresh.orders.some(order => order.shop === shopId && order.id === values.id.trim())) throw new Error('Такой номер заказа уже используется.');
         const qty = Number(values.qty);
-        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, shortName: product.shortName, source: product.source, supplyType: product.supplyType, brandId: product.brandId, utFolderId: product.utFolderId, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
+        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, shortName: product.shortName, ...productDescription(product), source: product.source, supplyType: product.supplyType, brandId: product.brandId, utFolderId: product.utFolderId, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
       }
       if (modal === 'Заказ') {
         const current = fresh.orders.find(order => order.shop === shopId && order.id === selected.id);
@@ -482,15 +483,32 @@ export default function App() {
         aria-label={`${headerPartner} — ${brandManager ? 'Статистика' : logist ? 'Входящие запросы' : 'Обзор'}`} aria-current={page === (brandManager ? 'Статистика' : 'Обзор') ? 'page' : undefined}>
         {headerPartner}
       </button>
+      <nav className={brandManager ? 'bottom-nav sales-manager-nav' : logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
+        {!brandManager && !logist && <button className="desktop-nav-home" onClick={() => go('Обзор')}
+          aria-current={page === 'Обзор' ? 'page' : undefined}><LayoutDashboard size={20} aria-hidden="true" /><span>Обзор</span></button>}
+        {navigation.map(name => {
+          const Icon = PAGES[name][1];
+          const requests = name === 'Запросы';
+          const active = page === name || (examplePage && requests);
+          const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
+          const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
+          return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}
+            aria-label={count ? `${name}, ${countLabel} ${count}` : undefined}>
+            <span className="nav-icon" aria-hidden="true"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />
+              {count > 0 && <span className={requests && partner ? 'nav-count unread-count' : 'nav-count'}>{count > 99 ? '99+' : count}</span>}
+            </span><span>{name}</span>
+          </button>;
+        })}
+      </nav>
       {(page === 'Остатки' || ordersPage) && <button className="stock-info" aria-label={ordersPage ? 'Условные обозначения заказов' : 'Условные обозначения'} aria-haspopup="dialog"
         onClick={() => openModal('Условные обозначения')}><Info size={21} aria-hidden="true" /></button>}
       {(brandManager || logist) ? <button className="inline-link" onClick={() => openModal('Профиль')}>{brandManager ? 'Профиль менеджера' : 'Логист'}</button> : <button className="header-draft" onClick={() => setDraftPanel({review: true})} aria-label={`Мой заказ, позиций: ${draftCount}`}>
         <Truck size={26} strokeWidth={1.6} aria-hidden="true" />
-        <span>{draftCount}</span>
+        <span className="desktop-label">Мой заказ</span><span>{draftCount}</span>
       </button>}
     </header>
-    <main className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : page === 'Обучение' ? 'main-content training-page' : page === 'Статистика' ? 'main-content sales-page' : 'main-content'}>
-      {(page === 'Обзор' || (ordersPage && !inArchive)) && <h1 className="visually-hidden" ref={titleRef} tabIndex={-1}>{page}</h1>}
+    <main data-page={page} className={page === 'Остатки' ? 'main-content stock-page' : ordersPage ? 'main-content orders-page' : page === 'Обучение' ? 'main-content training-page' : page === 'Статистика' ? 'main-content sales-page' : 'main-content'}>
+      {(page === 'Обзор' || page === 'Остатки') && <h1 className="visually-hidden desktop-page-title" ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>}
       {(page === CONDITIONS_PAGE || accountPages.includes(page)) && <button type="button" className="inline-link" onClick={() => go('Обзор')}>К обзору</button>}
       {fullHeading && <div className="page-heading"><h1 ref={titleRef} tabIndex={-1}>{PAGES[page][0]}</h1>{['Планы продаж', 'Баллы'].includes(page) && monthControl}</div>}
       {(page === 'Запросы' || examplePage) && <div className="page-heading inquiry-heading">
@@ -501,7 +519,7 @@ export default function App() {
       </div>}
       {admin && page !== 'Обучение' && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
       {page === CONDITIONS_PAGE && <PartnerConditionsDetails conditions={activeShop?.conditions} />}
-      {page === 'Обзор' && <>
+      {page === 'Обзор' && <div className="overview-layout"><div className="overview-column">
         <section className="card overview-account" aria-label="Профиль и разделы обзора">
           <button type="button" className="profile-card" aria-haspopup="dialog" onClick={() => openModal('Профиль')}>
             <span className="person-avatar" aria-hidden="true">{initials(user.name)}</span>
@@ -518,6 +536,7 @@ export default function App() {
           </nav>
         </section>
         <PartnerConditions key={shopId} conditions={activeShop?.conditions} onOpenCondition={term => openModal('Условие партнёра', term)} />
+        </div><div className="overview-column">
         <button className="metric-card overview-orders" onClick={() => go('Заказы')}>
           <span className="metric-label"><Package size={19} />В работе</span>
           <strong>{pendingOrders.length}<small>{countLabel(pendingOrders.length, ['заказ', 'заказа', 'заказов'])}</small></strong>
@@ -525,7 +544,7 @@ export default function App() {
         </button>
         {!seller && <section className="card plan-card"><SectionTitle title="Выполнение плана"><span className="plan-percent">{target ? `${percentage}%` : '—'}</span></SectionTitle><div className="progress-track" role="progressbar" aria-label="Выполнение плана продаж" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(percentage, 100)}><span style={{ width: `${Math.min(percentage, 100)}%` }} /></div><div className="plan-summary"><span>{target ? `${money(sales)} из ${money(target)} BYN` : 'План на этот месяц ещё не задан'}</span><button className="inline-link" onClick={() => { setMonth(reportMonth); go('Планы продаж'); }}>Открыть</button></div></section>}
         <section className="card chart-card"><SectionTitle title="Динамика продаж"><span className="secondary-text">BYN</span></SectionTitle><div className="chart-legend"><span><i />Продажи</span>{target > 0 && <span><i className="legend-plan" />План</span>}</div><Chart month={reportMonth} sold={sold} target={target} /></section>
-      </>}
+      </div></div>}
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={(item, mode) => setInquiryPanel({mode, id: demoId(), item})}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
@@ -540,10 +559,13 @@ export default function App() {
           <h1 ref={titleRef} tabIndex={-1}>Архив отгрузок</h1>
         </div>}
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={19} />Новый демо-заказ</button>}
-        <div className="search-controls"><label className="search-field"><Search size={20} aria-hidden="true" />
+        <div className="search-controls">
+          {!inArchive && <h1 className="visually-hidden desktop-page-title" ref={titleRef} tabIndex={-1}>Заказы</h1>}
+          <label className="search-field"><Search size={20} aria-hidden="true" />
           <input aria-label={inArchive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'} value={searchText}
             onChange={event => setSearchText(event.target.value)} placeholder={inArchive ? 'Поиск в архиве отгрузок' : 'Номер, пометка, товар, метраж'} />
           {searchText && <button aria-label="Очистить поиск" onClick={() => setSearchText('')}><X size={18} /></button>}</label>
+          {!inArchive && <a className="desktop-archive" href={ARCHIVE_HASH}><Archive size={17} aria-hidden="true" />Архив отгрузок</a>}
           <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? setMinePreference : undefined}
             dispatchCount={dispatch.count} />
         </div>
@@ -602,21 +624,6 @@ export default function App() {
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
       stock={state.stock} {...cart} onSubmit={submitDraft} />
-    <nav className={brandManager ? 'bottom-nav sales-manager-nav' : logist ? 'bottom-nav logistics-nav' : 'bottom-nav'} aria-label="Основная навигация">
-      {navigation.map(name => {
-        const Icon = PAGES[name][1];
-        const requests = name === 'Запросы';
-        const active = page === name || (examplePage && requests);
-        const count = requests ? inquiryBadgeCount : name === 'Заказы' ? pendingOrders.length : 0;
-        const countLabel = requests ? (partner ? 'непрочитанных ответов' : 'ждут ответа') : 'в работе';
-        return <button key={name} onClick={() => go(name)} aria-current={active ? 'page' : undefined}
-          aria-label={count ? `${name}, ${countLabel} ${count}` : undefined}>
-          <span className="nav-icon" aria-hidden="true"><Icon size={22} strokeWidth={active ? 2.2 : 1.7} />
-            {count > 0 && <span className={requests && partner ? 'nav-count unread-count' : 'nav-count'}>{count > 99 ? '99+' : count}</span>}
-          </span><span>{name}</span>
-        </button>;
-      })}
-    </nav>
     <dialog ref={dialog} className={orderOpen ? 'bottom-sheet order-sheet' : 'bottom-sheet'} aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
       {modal && <>{!orderOpen && <div className="sheet-grip" aria-hidden="true" />}<div className="sheet-heading">
         {orderOpen && <span className="sheet-grip" aria-hidden="true" />}

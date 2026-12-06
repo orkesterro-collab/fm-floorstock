@@ -1,3 +1,4 @@
+import { productSpecs } from './product-description.js';
 import { orderItems, orderLineName } from './order-items.js';
 
 export const sentStatus = 'Выслан';
@@ -66,13 +67,14 @@ export function matchesOrderFilter(order, filter, day, booking) {
   return order.status !== shippedStatus && (!filter || order.status === filter || attentionLabels(order, day, booking).includes(filter));
 }
 
-const searchText = text => text.toLocaleLowerCase('ru').replace(/(\d)[.,](?=\d)/g, '$1,');
+const searchText = text => text.toLocaleLowerCase('ru').replace(/(\d)[.,](?=\d)/g, '$1,')
+  .replace(/(\d)\s*[xх×]\s*(?=\d)/g, '$1×');
 
 export function searchOrders(orders, query) {
   const words = searchText(query).trim().split(/\s+/).filter(Boolean);
   return words.length ? orders.filter(order => {
     const text = searchText([order.id, order.reference, ...orderItems(order).flatMap(line =>
-      [line.sku, line.name, orderLineName(line), line.qty, line.unit || 'м²'])].join(' '));
+      [line.sku, line.name, orderLineName(line), line.workName, line.dimensions, productSpecs(line), line.qty, line.unit || 'м²'])].join(' '));
     return words.every(word => text.includes(word));
   }) : orders;
 }

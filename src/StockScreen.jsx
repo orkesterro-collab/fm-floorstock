@@ -1,4 +1,6 @@
 import ProductTerms, { PrepaymentTerm } from './ProductTerms';
+import ProductName from './ProductName';
+import { workingName, productSpecs } from './product-description';
 import { useId, useMemo, useState } from 'react';
 import { Package, PackageOpen, Warehouse, Factory, CreditCard, Check, ChevronDown, Info, Image, Layers, MessageSquare, Plus, Search, Upload, X } from 'lucide-react';
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
@@ -97,7 +99,7 @@ function StockCard({ item, feed, selectedQty, onAdd, onAsk, today, initiallyExpa
   const priceLabel = hasRetail ? (item.exampleRetail ? 'Пример розничной цены' : 'Розничная цена') : 'Розничная цена не указана';
   return <article className="card inventory-card">
     <div className="inventory-card-head">
-      <h2>{item.displaySku} {item.name}</h2>
+      <h2><ProductName item={item} compactSku /></h2>
       <strong className="inventory-availability">{area(item.qty, unit)}</strong>
       <span className="inventory-retail" title={priceLabel}>
         <span className="visually-hidden">{priceLabel}. </span>
@@ -136,7 +138,7 @@ export default function StockScreen({ offline, stock, feeds = {}, draft = [], on
   const validMinimum = /^\d*(?:[.,]\d*)?$/.test(minimum) && Number.isFinite(Number(minimum.replace(',', '.')));
   const minQty = Number(minimum.replace(',', '.'));
   const matches = items.filter(item => {
-    const terms = [item.sku, item.displaySku, item.name, item.type, item.source].join(' ').toLocaleLowerCase('ru');
+    const terms = [item.sku, item.displaySku, item.name, item.shortName, workingName(item), productSpecs(item), item.type, item.source].join(' ').toLocaleLowerCase('ru');
     return validMinimum && (!minQty || !item.unit || item.unit === 'м²') && item.qty >= minQty && words.every(word => terms.includes(word));
   });
 

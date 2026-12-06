@@ -4,7 +4,8 @@ import { apply, demo, empty, placeDraftOrder, totals, updateDemoCatalogue, visib
 import { exampleDraft, orderItems, orderLineName } from '../src/order-items.js';
 import { attentionLabels, isOpenOrder, matchesOrderFilter, missedAlert, orderAlerts, overdueOrderDeadline, paymentAlert, shippingAlert, orderFilterView, orderStages, remainingPrepayment } from '../src/order-status.js';
 import { parseCsv } from '../src/csv.js';
-import { stockForDisplay } from '../src/stock-view.js';
+import { catalogueProduct, localSource, stockForDisplay } from '../src/stock-view.js';
+import { describeOrders, productSpecs, workingName } from '../src/product-description.js';
 import { minskDay } from '../src/inquiries.js';
 import { decidePicking } from '../src/picking.js';
 
@@ -399,6 +400,43 @@ test('full names, assigned list names and the displayed quantity find the same o
  for (const query of ['песчаный дуб', 'фаска', '58,32 м²', '58.32', 'М-1']) {
   assert.deepEqual(orderFilterView(state.orders, query, '', saved.date).rows, [saved]);
  }
+});
+
+test('an order keeps independent mobile, working and document names and its original pack', () => {
+ const state = fixture(), source = 'Поставщик · Тест';
+ const csv = 'sku;name;shortname;workname;printname;dimensions;qty;price;packarea;packboards;packsale;unit\n'
+  + 'М-1;Дуб светлый;Дуб;Ламинат Сосна белёная;Название для накладной;1200 × 200 × 8 мм;100;15;2.4;10;packs;м²';
+ apply(state, admin, {type:'stock', source, rows:parseCsv(csv)});
+ const row = {sku:'М-1', name:'Дуб светлый', source, warehouse:source, qty:4.8, unit:'м²'};
+ const saved = placeDraftOrder(state, seller, 'a', {token:'desktop-names', rows:[row]});
+ state.stock[0].workName = 'Новое наименование';
+ state.stock[0].pack.area = 9;
+ const [view] = describeOrders([saved], state.stock);
+ const [line] = view.items;
+ assert.equal(orderLineName(line), 'Дуб');
+ assert.equal(workingName(line), 'Ламинат Сосна белёная');
+ assert.equal(line.printName, 'Название для накладной');
+ assert.equal(productSpecs(line), '1200 × 200 × 8 мм · 2,4 м²/уп. · 10 досок в уп.');
+ for (const query of ['белёная', '1200х200', '2.4', '10 досок']) {
+  assert.deepEqual(orderFilterView([view], query, '', saved.date).rows, [view]);
+ }
+ assert.equal(workingName({name:line.printName, printName:line.printName, shortName:'Дуб'}), 'Дуб');
+});
+
+test('legacy single and multi-line orders use the matching source and demo pack units', () => {
+ const demoLine = {sku:'ЛМ-417', name:'Ламинат «Ясень Льняной», 8 мм', unit:'м²'};
+ const supplier = {...demoLine, source:'Поставщик', workName:'Ламинат поставщика', pack:{area:2, boards:5}};
+ const [legacy, mixed] = describeOrders([demoLine, {items:[supplier, {sku:'КЛ-511', name:'Паркетный клей «Основа MS», 15 кг', unit:'кг'}]}], [supplier]);
+ assert.equal(productSpecs(legacy), '1090 × 200 × 8 мм · 2,18 м²/уп. · 10 досок в уп.');
+ assert.equal(productSpecs(mixed.items[0]), '2 м²/уп. · 5 досок в уп.');
+ assert.equal(productSpecs(mixed.items[1]), 'Ведро 15 кг');
+ assert.equal(demoLine.dimensions, undefined);
+ const local = {...demoLine, source:localSource, name:'Другое покрытие', dimensions:'900 × 100 мм', wholesale:27};
+ const collision = catalogueProduct(supplier, local);
+ assert.equal(collision.name, supplier.name);
+ assert.equal(collision.dimensions, undefined);
+ assert.equal(collision.wholesale, 27);
+ assert.equal(productSpecs({name:'Товар без параметров'}), '');
 });
 
 test('the shipment archive uses the shipment date and rolls over at Minsk New Year', () => {
