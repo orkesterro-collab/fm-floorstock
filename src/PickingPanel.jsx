@@ -80,7 +80,7 @@ function PickingEntry({ request, orders, onOpen, queue = false, missed = false }
 
 export function DispatchQueue({ queue, day, query, onOpen }) {
   if (!queue.count) return <div className="empty-state"><h3>{query.trim() ? 'Заявки не найдены' : 'Пока нет заявок в отгрузке'}</h3>
-    <p>{query.trim() ? 'Проверьте номер заказа, пометку, товар или количество.' : 'Оформить заявку можно в разделе «Можно отгружать».'}</p></div>;
+    <p>{query.trim() ? 'Проверьте номер заказа, пометку, товар или количество.' : 'Оформить заявку можно в разделе «К отгрузке».'}</p></div>;
   return <div className="dispatch-queue">
     {[[queue.pending, 'Ждут оператора'], [queue.planned, 'Запланированы']].map(([entries, title]) =>
       entries.length > 0 && <section key={title} aria-label={title}>
@@ -122,7 +122,7 @@ function PickingDetails({ request, orders, day, canDecide, onDecide, onOpen, run
     {request.comment && <div className="picking-text"><h3>Комментарий к сборке</h3><p>{request.comment}</p></div>}
     {request.status === 'refused' && <div className="picking-text picking-refusal">
       <h3>Причина отказа</h3><p>{request.reason}</p>
-      <p>В разделе «Можно отгружать» можно выбрать эти заказы и запросить другую дату.</p>
+      <p>В разделе «К отгрузке» можно выбрать эти заказы и запросить другую дату.</p>
     </div>}
     {canDecide && request.status === 'sent' && <div className="picking-decisions">
       {!refusing && <>

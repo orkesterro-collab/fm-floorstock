@@ -16,7 +16,7 @@ const symbols = {
   [shippedStatus]: [Truck, 'Под списком заказов открывается архив отгрузок за текущий год со своим поиском.'],
 };
 
-const filterTitles = { '': 'Все заказы', [sentStatus]: 'Ждут подтверждения', 'Принят': 'В работе', [readyStatus]: 'Можно отгружать', [shippedStatus]: 'Архив отгрузок', [cancelledStatus]: 'Отменённые' };
+const filterTitles = { '': 'Все заказы', [sentStatus]: 'Ждут подтверждения', 'Принят': 'В работе', [readyStatus]: 'К отгрузке', [shippedStatus]: 'Архив отгрузок', [cancelledStatus]: 'Отменённые' };
 const shortAlerts = { [paymentAlert]: 'К оплате', [shippingAlert]: 'К вывозу', [missedAlert]: 'Срыв отгрузки' };
 const filterLabel = status => filterTitles[status] || status;
 
@@ -52,8 +52,8 @@ export function useOrderScope(user) {
 export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, onMineChange }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
   const alerts = orderAlerts.filter(label => label === missedAlert || view.alertCounts[label] > 0);
-  const cancellationFilters = [[cancellationFilter, view.cancellationCount], [cancelledStatus, view.cancelledCount]]
-    .filter(([value, count]) => count > 0 || view.active === value);
+  const showCancelled = view.cancelledCount > 0 || view.active === cancelledStatus;
+  const showPending = view.cancellationCount > 0 || view.active === cancellationFilter;
   const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
   const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год'
     : view.active === dispatchFilter ? 'Заявки в отгрузке' : view.active ? filterLabel(view.active) : scope;
@@ -74,7 +74,13 @@ export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, 
           </button>;
         })}
       </div>
-      <div className="order-urgent-bank" role="group" aria-label="Срочные заказы">
+      <div className={'order-urgent-bank' + (showCancelled && alerts.length > 1 ? ' compact-filters' : '')}
+        role="group" aria-label="Дополнительные фильтры заказов">
+        {showCancelled && <button type="button" className="urgent-key cancelled-key"
+          aria-label={filterLabel(cancelledStatus) + ' · ' + view.cancelledCount} aria-pressed={view.active === cancelledStatus}
+          onClick={() => toggle(cancelledStatus)}>
+          <OrderSymbol status={cancelledStatus} size={15} /><span>{filterLabel(cancelledStatus)}</span><b>{view.cancelledCount}</b>
+        </button>}
         {alerts.map(status => {
           const count = view.alertCounts[status];
           return <button key={status} type="button" className={status === missedAlert ? 'urgent-key missed-key' : 'urgent-key'} title={status}
@@ -84,11 +90,11 @@ export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, 
           </button>;
         })}
       </div>
-      {cancellationFilters.length > 0 && <div className="cancel-filters" role="group" aria-label="Отмена заказов">
-        {cancellationFilters.map(([value, count]) => <button type="button" className="cancel-filter" key={value}
-          aria-pressed={view.active === value} onClick={() => toggle(value)}>
-          <OrderSymbol status={value} />{filterLabel(value)} <b>{count}</b>
-        </button>)}
+      {showPending && <div className="cancel-filters" role="group" aria-label="Отмена заказов">
+        <button type="button" className="cancel-filter"
+          aria-pressed={view.active === cancellationFilter} onClick={() => toggle(cancellationFilter)}>
+          <OrderSymbol status={cancellationFilter} />{filterLabel(cancellationFilter)} <b>{view.cancellationCount}</b>
+        </button>
       </div>}
     </>}
     <div className="order-list-scope">
