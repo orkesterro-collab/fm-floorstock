@@ -80,11 +80,12 @@ test('upgrading a saved shop preserves ID collisions, prior years, other shops a
 
 test('sample pickup requests migrate once and preserve edited orders and prior requests', () => {
   const state = demo();
-  assert.equal(state.pickingRequests.length, 5);
-  assert.equal(state.pickingRequests.filter(row => row.status === 'sent').length, 2);
-  assert.ok(state.pickingRequests.some(row => row.orderIds.length > 1));
+  const requests = state.pickingRequests.filter(request => request.shop === 'p-101');
+  assert.equal(requests.length, 5);
+  assert.equal(requests.filter(row => row.status === 'sent').length, 2);
+  assert.ok(requests.some(row => row.orderIds.length > 1));
   state.demoOrderHistoryVersion = 1;
-  const prior = { ...state.pickingRequests[0], id:'existing', status:'refused' };
+  const prior = { ...requests[0], id:'existing', status:'refused' };
   state.pickingRequests = [prior];
   const edited = state.orders.find(order => order.id === 'ФС-2504');
   edited.reference = 'Другая квартира';

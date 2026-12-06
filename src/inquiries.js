@@ -159,6 +159,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     ...initialOrderComment(action.orderComment, user, now),
     sku: row.sku, source: row.source, name: row.name, ...(shortName && {shortName}), unit: row.unit,
     qty, amount: price == null ? null : Math.round(qty * Math.round(price * 100)) / 100,
+    ...(product?.brandId && {brandId:product.brandId}), ...(product?.utFolderId && {utFolderId:product.utFolderId}),
     unitPrice: price, prepayment: product?.prepayment ?? null, paidAmount: 0,
     status: sentStatus, date: today, saleDate: '', revision: 1,
     inquiryId: row.id, inquiryNumber: row.number, neededOn: row.neededOn || '', deliveryOn,

@@ -1,5 +1,6 @@
 import { isOpenOrder, matchesOrderFilter, readyStatus, sentStatus, shippedStatus } from './order-status.js';
 import { daysApart, shiftDay } from './warehouse-load.js';
+import { berry } from './brand-training.js';
 import { demoOrderProducts } from './demo-order-products.js';
 
 const baskets = [
@@ -25,7 +26,7 @@ function orderLines(kinds, warehouse, integer) {
     const unitCost = Math.round(cents(baseCost) * integer(96, 104) / 100) / 100;
     const unitPrice = Math.round(cents(basePrice) * (packs >= 22 ? 95 : 100) / 100) / 100;
     const amount = Math.round(qty * cents(unitPrice)) / 100;
-    return { sku, name, shortName, qty, unit, warehouse, unitCost, unitPrice, amount };
+    return { sku, name, shortName, qty, unit, warehouse, unitCost, unitPrice, amount, ...(kind === 'laminate' && {brandId:berry.id}) };
   });
 }
 

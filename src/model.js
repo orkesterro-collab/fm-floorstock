@@ -5,6 +5,8 @@ import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
 import { productResources } from './product-resources.js';
+import { addDemoBrandSales } from './demo-brand-sales.js';
+import { recordSalesTransition } from './brand-sales.js';
 import { addDemoOrderHistory, addDemoPickingHistory } from './demo-order-history.js';
 export const categories=['Обучение','Новости','Сертификаты'];
 export const demoDispatchWarehouses = ['Матусевича', 'СРП'];
@@ -136,6 +138,7 @@ export function updateDemoCatalogue(state) {
  const today = minskDay();
  addDemoOrderHistory(state, today, demoDispatchWarehouses);
  addDemoPickingHistory(state, today);
+ addDemoBrandSales(state, today);
  return state;
 }
 export function demo(){
@@ -168,8 +171,9 @@ export function visible(s,user){
  if(user.role==='logist')return {...empty(),inquiries,user,
   shops:s.shops.map(({id,name})=>({id,name})),people:s.people.map(({id,name})=>({id,name}))};
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
+ const {brandSales, ...account}=s;
  const pickingRequests=(s.pickingRequests ?? []).filter(request=>admin||request.shop===shop);
- return {...s,inquiries,pickingRequests,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
+ return {...account,inquiries,pickingRequests,shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
  orders:admin ? [...s.orders] : s.orders.filter(x=>x.shop===shop).map(partnerOrder),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};
 }
 function partnerOrder(order) {
@@ -212,7 +216,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   check(!draft.prices || draft.prices[index] === price, 'Цена позиции «' + row.name + '» изменилась. Проверьте корзину.');
   if (price != null) num(price);
   return {
-   ...row, name:product.name, ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
+   ...row, name:product.name, ...(product.brandId && {brandId:product.brandId}), ...(product.utFolderId && {utFolderId:product.utFolderId}), ...(product.shortName && {shortName:product.shortName}), unit:product.unit || 'м²', unitPrice:price,
    amount:cents == null ? null : cents / 100, prepayment:product.prepayment ?? null,
   };
  });
@@ -296,6 +300,8 @@ export function apply(s,u,a){
  if(idx<0) Object.assign(row, initialOrderComment(o.orderComment, u));
  if(idx<0 && o.reference!==undefined) row.reference=orderReference(o.reference);
  if(idx<0 && o.unit) row.unit=word(o.unit);
+ if(idx<0 && o.brandId) row.brandId=word(o.brandId);
+ if(idx<0 && o.utFolderId) row.utFolderId=word(o.utFolderId);
  if(o.prepayment!==undefined) row.prepayment=o.prepayment===null?null:fixed(num(o.prepayment,100),2);
  if(o.paidAmount!==undefined) row.paidAmount=fixed(o.paidAmount,2);
  if(o.shipBy!==undefined) {
@@ -306,6 +312,7 @@ export function apply(s,u,a){
   check(o.neededOn===null || o.neededOn==='' || validDate(o.neededOn), 'Проверьте желаемую дату поставки.');
   row.neededOn=o.neededOn ?? '';
  }
+ recordSalesTransition(s,previous,row);
  if(idx<0)s.orders.push(row);else s.orders[idx]=row;return}
  throw Error('Неизвестное действие')
 }
