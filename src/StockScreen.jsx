@@ -63,7 +63,7 @@ function StockDetails({ item, feed, today, onAsk }) {
         })}
       </div>
       <button type="button" className="inquiry-button" aria-haspopup="dialog" onClick={() => onAsk(item, 'protection')}>
-        Запрос защиты
+        Запрос на защиту
       </button>
       <button type="button" className="inquiry-button" aria-haspopup="dialog" onClick={() => onAsk(item, 'ask')}>
         <MessageSquare size={16} aria-hidden="true" />Запрос логисту

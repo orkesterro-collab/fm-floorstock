@@ -138,7 +138,7 @@
   .partner-summary { min-height: 0; padding: 8px 18px; }
   .partner-summary tr { height: 39px; }
   .overview-column .sales-chart { max-height: 260px; }
-  .inquiries-page > :is(.inquiry-filters, .empty-state) { grid-column: 1 / -1; }
+  .inquiries-page > :is(.inquiry-controls, .empty-state) { grid-column: 1 / -1; }
   .inquiry-card { padding: 16px 18px; }
   .people-list, .material-list, .points-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
   .page-action { max-width: max-content; }

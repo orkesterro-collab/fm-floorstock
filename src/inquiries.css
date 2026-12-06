@@ -9,6 +9,7 @@
 .inquiry-card h2, .inquiry-product h3 { margin: 0; font-size: 1.05rem; line-height: 1.28; }
 .inquiry-card-top, .inquiry-order-id { display: flex; align-items: center; gap: 6px; }
 .inquiry-card-top { justify-content: space-between; flex-wrap: wrap; }
+.inquiry-card-top > span:first-child svg { vertical-align: -3px; }
 .inquiry-card-top, .inquiry-by, .inquiry-product small { color: var(--muted); font-size: .875rem; }
 .inquiry-status { padding: 3px 8px; background: #eee; border-radius: 6px; color: #303030; }
 .inquiry-details, .inquiry-response { gap: 3px; }
@@ -31,6 +32,7 @@
 .inquiry-heading .inline-link { min-height: 40px; }
 .example-tools { margin: -8px 0 12px; }
 .inquiry-reply { border-top: 1px solid var(--line); }
+.inquiry-receipt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; border-top: 1px solid var(--line); padding-top: 6px; font-size: .875rem; }
 .inquiry-reply summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .reply-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; vertical-align: middle; font-size: .875rem; }
 .reply-summary time { font-size: .8125rem; color: var(--muted); }
@@ -50,7 +52,11 @@
 }
 .inquiry-form input[type=date], .inquiry-form input[type=datetime-local] { appearance: none; min-width: 0; max-width: 100%; text-align: left; }
 .inquiry-form textarea { resize: vertical; }
-.inquiry-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.inquiry-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.inquiry-topics { display: inline-flex; max-width: 100%; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: #f1f1f1; }
+.inquiry-topics button { min-height: 40px; padding: 5px 12px; border-radius: 7px; font-size: .9375rem; }
+.inquiry-topics button[aria-pressed=true] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #0002; font-weight: 650; }
+.inquiry-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .inquiry-filters button { min-height: 36px; border: 1px solid #c5c5c5; border-radius: 8px; padding: 4px 10px; font-size: .875rem; }
 .inquiry-filters button[aria-pressed=true] { background: #393939; border-color: #393939; color: #fff; }
 .inquiry-filters span { font-variant-numeric: tabular-nums; }

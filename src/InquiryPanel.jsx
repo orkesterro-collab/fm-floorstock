@@ -4,9 +4,9 @@ import { referenceLimit } from './order-items';
 import { OrderCommentField } from './OrderNotes';
 import { commentLimit } from './order-comments';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, MessageSquare, X } from 'lucide-react';
+import { Check, ChevronDown, Clock, MessageSquare, Shield, X } from 'lucide-react';
 import { area } from './stock-view';
-import { inquiryReplies, isPendingInquiry, minskDay, minskMinute, offerExpiryMessage, orderPrice, replyLabels } from './inquiries';
+import { inquiryReplies, inquiryTopic, isPendingInquiry, minskDay, minskMinute, offerExpiryMessage, orderPrice, replyLabels } from './inquiries';
 import './inquiries.css';
 
 const dateLabel = value => value ? value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4) : '';
@@ -34,6 +34,7 @@ function useMinskMinute(asOf) {
 }
 
 function statusLabel(row) {
+  if (row.topic === 'protection') return isPendingInquiry(row) ? 'Ждёт подтверждения' : 'Получение подтверждено';
   if (row.orderId) return 'Заказ оформлен';
   if (!row.reply) return 'Ждёт ответа';
   return row.reply.kind === 'checking' ? 'В работе' : 'Есть ответ';
@@ -41,8 +42,8 @@ function statusLabel(row) {
 
 function RequestDetails({ row }) {
   const timing = row.earliestDelivery ? 'Ближайшая дата поставки' : row.neededOn && 'к ' + dateLabel(row.neededOn);
+  if (row.qty == null && !timing && !row.comment) return null;
   return <div className="inquiry-details">
-    {row.topic === 'protection' && <p>Проект · <strong>{row.project}</strong></p>}
     {(row.qty != null || timing) && <p>{[row.qty != null && area(row.qty, row.unit), timing]
       .filter(Boolean).join(row.earliestDelivery ? ' · ' : ' ')}</p>}
     {row.comment && <p className="inquiry-text">{row.comment}</p>}
@@ -70,8 +71,12 @@ function ReplyDetails({ reply, unit, topic }) {
 function InquiryReplies({ row, staff, viewerId, onRead, expandLatest }) {
   const replies = inquiryReplies(row);
   return replies.map((reply, index) => {
-    if (staff && index === replies.length - 1) return <ReplyDetails key={index} reply={reply} unit={row.unit} topic={row.topic} />;
     const unread = !staff && !reply.readBy?.includes(viewerId);
+    if (reply.kind === 'acknowledged') return <div key={index} className="inquiry-receipt">
+      <span>{reply.authorRole === 'admin' ? 'Оператор Флорсток' : 'Логист Флорсток'} · <time dateTime={reply.answeredAt}>{replyDate.format(new Date(reply.answeredAt))}</time></span>
+      {unread && <button type="button" className="inline-link" onClick={() => onRead(row, index)}>Отметить прочитанным</button>}
+    </div>;
+    if (staff && index === replies.length - 1) return <ReplyDetails key={index} reply={reply} unit={row.unit} topic={row.topic} />;
     const author = { admin: 'Ответ оператора', logist: 'Ответ логиста' }[reply.authorRole] || 'Ответ';
     return <details key={index} className="inquiry-reply" open={expandLatest && index === replies.length - 1 ? true : undefined} onToggle={event => {
       if (event.currentTarget.open && unread) onRead(row, index);
@@ -86,40 +91,59 @@ function InquiryReplies({ row, staff, viewerId, onRead, expandLatest }) {
   }).reverse();
 }
 
-export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onReply, onConvert, onOrder, onStock, asOf, expandLatest = false }) {
+export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onReply, onAcknowledge, onConvert, onOrder, onStock, asOf, expandLatest = false }) {
+  const [topic, setTopic] = useState('all');
   const [filter, setFilter] = useState('all');
   const minute = useMinskMinute(asOf);
-  const pending = rows.filter(isPendingInquiry);
-  const filtered = rows.filter(row => filter === 'all' || isPendingInquiry(row) === (filter === 'pending'));
+  const topicRows = topic === 'all' ? rows : rows.filter(row => inquiryTopic(row) === topic);
+  const pending = topicRows.filter(isPendingInquiry).length;
+  const filtered = topicRows.filter(row => filter === 'all' || isPendingInquiry(row) === (filter === 'pending'));
   if (staff) filtered.sort((a, b) => Number(isPendingInquiry(b)) - Number(isPendingInquiry(a)) || a.createdAt.localeCompare(b.createdAt));
-  return <section className="inquiries-page" aria-label={staff ? 'Входящие запросы логисту' : 'Запросы партнёра'}>
-    {rows.length > 0 && <div className="inquiry-filters" aria-label="Статус запроса">
-      {[['all', 'Все', rows.length], ['pending', 'В работе', pending.length], ['answered', 'С ответом', rows.length - pending.length]].map(([key, title, count]) =>
-        <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{title} <span>{count}</span></button>)}
-    </div>}
+  return <section className="inquiries-page" aria-label={staff ? 'Входящие запросы' : 'Запросы партнёра'}>
+    <div className="inquiry-controls">
+      <div className="inquiry-topics" role="group" aria-label="Вид запроса">
+        {[['all', 'Все виды'], ['logistics', 'Логисту'], ['protection', 'На защиту']].map(([key, label]) =>
+          <button key={key} type="button" aria-pressed={topic === key} onClick={() => { setTopic(key); setFilter('all'); }}>{label}</button>)}
+      </div>
+      {topicRows.length > 0 && <div className="inquiry-filters" role="group" aria-label="Статус запроса">
+        {[['all', 'Все статусы', topicRows.length], ['pending', topic === 'protection' ? 'Ожидают' : 'В работе', pending],
+          ['answered', topic === 'protection' ? 'Подтверждены' : 'С ответом', topicRows.length - pending]].map(([key, title, count]) =>
+          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{title} <span>{count}</span></button>)}
+      </div>}
+    </div>
     {filtered.map(row => {
-      const expiry = offerExpiryMessage(row.reply, minute);
+      const protection = row.topic === 'protection';
+      const Icon = protection ? Shield : Clock;
+      const expiry = protection ? '' : offerExpiryMessage(row.reply, minute);
       return <article className="card inquiry-card" key={row.id}>
-        <div className="inquiry-card-top"><span>{row.topic === 'protection' ? 'Запрос защиты' : 'Запрос'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span><span className="inquiry-status">{statusLabel(row)}</span></div>
-        <h2><ProductName item={row} compactSku /></h2>
+        <div className="inquiry-card-top">
+          <span><Icon size={16} aria-hidden="true" /> {protection ? 'Защита проекта' : 'Сроки поставки'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span>
+          <span className="inquiry-status">{statusLabel(row)}</span>
+        </div>
+        <h2>{protection ? row.project : <ProductName item={row} compactSku />}</h2>
+        {protection && <p className="inquiry-by"><ProductName item={row} compactSku /></p>}
         {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
         {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
         <RequestDetails row={row} />
         {row.reply && <InquiryReplies row={row} staff={staff} viewerId={viewerId} onRead={onRead} expandLatest={expandLatest} />}
-        {staff && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{row.reply ? 'Дополнить ответ' : 'Ответить'}</button>}
-        {!staff && !row.orderId && row.reply?.kind === 'available' && !expiry &&
+        {staff && protection && isPendingInquiry(row) && <button className="inquiry-button" onClick={() => onAcknowledge(row)}><Check size={16} aria-hidden="true" />Подтвердить получение</button>}
+        {staff && !protection && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{row.reply ? 'Дополнить ответ' : 'Ответить'}</button>}
+        {!staff && !protection && !row.orderId && row.reply?.kind === 'available' && !expiry &&
           <button className="primary-button" onClick={() => {
             if (!row.reply.readBy?.includes(viewerId)) onRead(row, row.previousReplies?.length ?? 0);
             onConvert(row);
           }}>Оформить заказ</button>}
         {!staff && !row.orderId && expiry && <p className="inquiry-by" role="status">{expiry}</p>}
-        {row.orderId && (staff || !onOrder ? <p className="inquiry-order-id"><Check size={16} />Заказ {row.orderId}</p>
+        {!protection && row.orderId && (staff || !onOrder ? <p className="inquiry-order-id"><Check size={16} />Заказ {row.orderId}</p>
           : <button className="inquiry-button" onClick={() => onOrder(row)}>Открыть заказ {row.orderId}</button>)}
       </article>;
     })}
     {!filtered.length && <div className="empty-state"><MessageSquare size={28} aria-hidden="true" />
-      <h3>{rows.length ? 'Таких запросов пока нет' : staff ? 'Входящих запросов пока нет' : 'У вас пока нет запросов'}</h3>
-      {!staff && !rows.length && <><p>В карточке товара можно обратиться к логисту или запросить защиту проекта.</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
+      <h3>{topicRows.length ? 'Запросов с таким статусом пока нет' : topic === 'protection' ? 'Запросов на защиту пока нет'
+        : topic === 'logistics' ? 'Запросов по срокам поставки пока нет' : staff ? 'Входящих запросов пока нет' : 'У вас пока нет запросов'}</h3>
+      {!staff && !topicRows.length && onStock && <><p>{topic === 'protection' ? 'В карточке товара выберите «Запрос на защиту» и укажите проект.'
+        : topic === 'logistics' ? 'Чтобы уточнить срок поставки, выберите «Запрос логисту» в карточке товара.'
+        : 'В карточке товара можно уточнить срок поставки или запросить защиту проекта.'}</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
     </div>}
   </section>;
 }
@@ -160,10 +184,6 @@ function CommentField({ isReply, required = false, initial = '', placeholder }) 
 function ReplyForm({ row, minute }) {
   const previous = row.reply;
   const [kind, setKind] = useState(previous?.kind || (row.qty || row.neededOn || row.earliestDelivery ? 'available' : 'message'));
-  if (row.topic === 'protection') return <>
-    <RequestDetails row={row} /><input type="hidden" name="kind" value="message" />
-    <CommentField isReply required initial={previous?.comment} />
-  </>;
   return <>
     <RequestDetails row={row} />
     <label className="field"><span>Вариант ответа</span>
@@ -190,7 +210,7 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
   const { mode, item, row } = panel;
   const minute = useMinskMinute(asOf);
   const expiry = mode === 'convert' ? offerExpiryMessage(row.reply, minute) : '';
-  const title = { ask: 'Запрос логисту', protection: 'Запрос защиты', reply: 'Ответ на запрос', convert: 'Заказ по запросу' }[mode];
+  const title = { ask: 'Запрос логисту', protection: 'Запрос на защиту', reply: 'Ответ по срокам поставки', convert: 'Заказ по запросу' }[mode];
   const unit = (row || item).unit || 'м²';
   const price = orderPrice(product);
   useEffect(() => {
@@ -221,8 +241,8 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
       {mode === 'protection' && <>
         <label className="field"><span>Название или адрес проекта</span>
           <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны», корпус 2" /></label>
-        <CommentField placeholder="Что учесть при рассмотрении проекта?" />
-        <p className="form-note">В демо обращение сохранится в разделе «Запросы» этого браузера.</p>
+        <CommentField placeholder="Что важно знать о проекте?" />
+        <p className="form-note">В демо запрос виден сотруднику в этом браузере. Подтверждение появится в разделе «Запросы».</p>
       </>}
       {mode === 'reply' && <ReplyForm row={row} minute={minute} />}
       {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />

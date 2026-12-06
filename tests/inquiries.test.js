@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demo, visible, apply } from '../src/model.js';
-import { inquiryFields, inquiryReplies, unreadReplyCount, updateInquiry } from '../src/inquiries.js';
+import { inquiryFields, inquiryReplies, inquiryTopic, isPendingInquiry, unreadReplyCount, updateInquiry } from '../src/inquiries.js';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const staff = { id: 'logist', role: 'logist' };
@@ -81,24 +81,55 @@ test('a comment on an unstocked item needs neither a date nor a quantity and cre
   assert.deepEqual(visible(state, staff).inquiries, [row]);
 });
 
-test('project protection keeps the project, product and staff replies together across reloads', () => {
+test('project protection records one staff receipt, visible after reload, without creating an order or reserving stock', () => {
   const { state, partner, ask, change } = fixture();
   const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', comment: '' };
   const operator = { id: 'fs', role: 'admin' };
-  const orderCount = state.orders.length;
+  const orders = structuredClone(state.orders), stock = structuredClone(state.stock);
   assert.throws(() => change(partner, { ...request, project: '   ' }), /проект/);
   const row = change(partner, request);
   assert.equal(change(partner, request), row);
   assert.deepEqual([row.topic, row.project, row.sku, row.source], ['protection', 'Дом на Лесной', ask.sku, ask.source]);
+  assert.equal(isPendingInquiry(row), true);
+  assert.equal(visible(state, staff).inquiries[0].id, row.id);
   assert.throws(() => change(partner, ask));
   assert.throws(() => change(operator, { type: 'reply', id: row.id, revision: 1, kind: 'available' }));
-  change(operator, { type: 'reply', id: row.id, revision: 1, kind: 'message', comment: 'Проект принят на рассмотрение.' });
+  const receipt = { type: 'acknowledge', id: row.id, revision: 1 };
+  assert.throws(() => change(partner, receipt));
+  assert.throws(() => change(operator, { ...receipt, revision: 0 }));
+  change(operator, receipt);
+  change(staff, receipt);
+  assert.throws(() => change(staff, { type: 'reply', id: row.id, revision: 2, kind: 'message', comment: 'Ещё ответ' }));
   const [saved] = visible(JSON.parse(JSON.stringify(state)), partner).inquiries;
   assert.equal(saved.project, row.project);
-  assert.equal(saved.reply.comment, 'Проект принят на рассмотрение.');
+  assert.deepEqual(inquiryReplies(saved), [{ kind: 'acknowledged', answeredAt: now.toISOString(), authorRole: 'admin' }]);
+  assert.equal(isPendingInquiry(saved), false);
+  assert.equal(saved.revision, 2);
   assert.equal(unreadReplyCount(saved, partner), 1);
+  change(partner, { type: 'read', id: row.id, replyIndex: 0 });
+  assert.equal(unreadReplyCount(row, partner), 0);
   assert.throws(() => change(partner, { type: 'convert', id: row.id, revision: 2 }));
-  assert.equal(state.orders.length, orderCount);
+  assert.deepEqual(state.orders, orders);
+  assert.deepEqual(state.stock, stock);
+});
+
+test('older supply requests stay under logistics and protection messages remain distinct from a receipt', () => {
+  const {state, partner, ask, change} = fixture();
+  const supply = change(partner, ask);
+  assert.equal(inquiryTopic(supply), 'logistics');
+  delete supply.topic;
+  assert.equal(inquiryTopic(supply), 'logistics');
+  assert.throws(() => change(staff, {type: 'acknowledge', id: supply.id, revision: 1}));
+  assert.throws(() => change(staff, {type: 'reply', kind: 'acknowledged', id: supply.id, revision: 1}));
+  const row = change(partner, {...ask, type: 'protection', id: 'legacy-project', project: 'Дом на Лесной'});
+  row.reply = {kind: 'message', comment: 'Уточним номер корпуса.', readBy: [partner.id]};
+  row.revision = 2;
+  assert.equal(isPendingInquiry(row), true);
+  change(staff, {type: 'acknowledge', id: row.id, revision: 2});
+  const saved = visible(JSON.parse(JSON.stringify(state)), partner).inquiries.find(item => item.id === row.id);
+  assert.deepEqual(inquiryReplies(saved).map(reply => reply.kind), ['message', 'acknowledged']);
+  assert.equal(saved.previousReplies[0].comment, 'Уточним номер корпуса.');
+  assert.equal(unreadReplyCount(saved, partner), 1);
 });
 
 test('validates only supplied fields and accepts local decimal input', () => {

@@ -33,7 +33,7 @@ import { useTrainingData } from './training-store';
 const STORAGE_KEY = 'floorstock-fm-mobile-demo-v1';
 const ROLES = { admin: 'Флорсток', director: 'Директор магазина', seller: 'Продавец', logist: 'Логист', brandManager: 'Менеджер Berry Alloc' };
 const CONDITIONS_PAGE = 'Условия партнёра';
-const INQUIRY_EXAMPLE = 'Пример ответа';
+const INQUIRY_EXAMPLE = 'Примеры запросов';
 const PAGES = {
   'Обзор': ['Обзор', LayoutDashboard], 'Остатки': ['Остатки покрытий', Layers], 'Заказы': ['Заказы', Package],
   'Планы продаж': ['План продаж', Target], 'Команда': ['Команда магазина', Users], 'Баллы': ['Баллы за продажи', Coins],
@@ -373,7 +373,7 @@ export default function App() {
       if (onlyMine && linkedOrder && linkedOrder.seller !== user.id) openModal('Заказ', linkedOrder);
     }
     else if (mode === 'ask' || mode === 'protection') {
-      const title = mode === 'protection' ? 'Запрос защиты' : 'Запрос';
+      const title = mode === 'protection' ? 'Запрос на защиту' : 'Запрос логисту';
       setNotice({ message: title + ' № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
     }
     else setNotice('Ответ сохранён');
@@ -381,6 +381,12 @@ export default function App() {
   async function readReply(row, replyIndex) {
     try { await mutate(fresh => updateInquiry(fresh, user, {type: 'read', id: row.id, replyIndex})); }
     catch (failure) { setNotice(failure.message || 'Не удалось отметить ответ прочитанным.'); }
+  }
+  async function acknowledgeProtection(row) {
+    try {
+      await mutate(fresh => updateInquiry(fresh, user, { type: 'acknowledge', id: row.id, revision: row.revision }));
+      setNotice('Получение запроса на защиту подтверждено');
+    } catch (failure) { setNotice(failure.message || 'Не удалось подтвердить получение.'); }
   }
   async function submit(event) {
     event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget)); setBusy(true); setError('');
@@ -515,7 +521,7 @@ export default function App() {
       {(page === 'Запросы' || examplePage) && <div className="page-heading inquiry-heading">
         <h1 ref={titleRef} tabIndex={-1}>{examplePage ? INQUIRY_EXAMPLE : partner ? 'Запросы' : 'Входящие запросы'}</h1>
         <button type="button" className="inline-link" onClick={() => go(examplePage ? 'Запросы' : INQUIRY_EXAMPLE)}>
-          {examplePage ? 'К запросам' : 'Пример ответа'}
+          {examplePage ? 'К запросам' : INQUIRY_EXAMPLE}
         </button>
       </div>}
       {admin && page !== 'Обучение' && <div className="admin-context"><Field label="Магазин"><Select aria-label="Выбрать магазин" value={shopId} onChange={event => changeShop(event.target.value)}>{state.shops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field><button className="square-button" aria-label="Добавить магазин" onClick={() => openModal('Новый магазин')}><Plus size={20} /></button></div>}
@@ -550,7 +556,7 @@ export default function App() {
         onAsk={(item, mode) => setInquiryPanel({mode, id: demoId(), item})}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
       {page === 'Запросы' && <InquiryList key={JSON.stringify([shopId, user.id])} rows={inquiries} staff={!partner} viewerId={user.id}
-        people={state.people} shops={state.shops} onRead={readReply}
+        people={state.people} shops={state.shops} onRead={readReply} onAcknowledge={acknowledgeProtection}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
         onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
       {examplePage && <InquiryExample />}

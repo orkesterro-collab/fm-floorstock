@@ -48,7 +48,7 @@ export function inquiryFields(values, today = minskDay()) {
 function protectionFields(values) {
   const project = typeof values.project === 'string' ? values.project.trim() : '';
   requireValue(project && project.length <= referenceLimit, 'Укажите название или адрес проекта, до ' + referenceLimit + ' символов.');
-  return { topic: 'protection', project, comment: commentText(values.comment) };
+  return { project, comment: commentText(values.comment) };
 }
 
 export function replyFields(values, currentMinute = minskMinute()) {
@@ -78,7 +78,13 @@ export function canSeeInquiry(row, user) {
     (row.shop === user.shop && (user.role === 'director' || row.author === user.id));
 }
 
-export const isPendingInquiry = row => !row.orderId && (!row.reply || row.reply.kind === 'checking');
+// Supply requests saved before topics were introduced have no topic field.
+export const inquiryTopic = row => row.topic ?? 'logistics';
+
+export function isPendingInquiry(row) {
+  if (row.topic === 'protection') return row.reply?.kind !== 'acknowledged';
+  return !row.orderId && (!row.reply || row.reply.kind === 'checking');
+}
 
 export function offerExpiryMessage(reply, currentMinute) {
   if (reply?.kind !== 'available') return '';
@@ -119,6 +125,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     const shortName = listed.shortName;
     const next = {
       id: action.id, number: rows.reduce((last, entry) => Math.max(last, entry.number), 0) + 1,
+      topic: protection ? 'protection' : 'logistics',
       sku: product.sku, source: product.source, name: listed.name, ...(shortName && {shortName}), ...productDescription(listed),
       unit: listed.unit || 'м²', shop: shopId, author: user.id,
       ...fields, createdAt: now.toISOString(), revision: 1, reply: null, orderId: '',
@@ -133,11 +140,15 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     if (!reply.readBy?.includes(user.id)) (reply.readBy ??= []).push(user.id);
     return row;
   }
-  if (action.type === 'reply') {
-    requireValue(staff, 'Ответ доступен логисту.');
+  if (action.type === 'reply' || action.type === 'acknowledge') {
+    requireValue(staff, 'Ответ доступен сотруднику Флорсток.');
+    const receipt = action.type === 'acknowledge';
+    requireValue(receipt === (row.topic === 'protection'), receipt
+      ? 'Подтвердить получение можно для запроса на защиту.' : 'Подтвердите получение запроса на защиту.');
+    if (receipt && row.reply?.kind === 'acknowledged') return row;
     requireValue(!row.orderId && row.revision === action.revision, 'Запрос обновился. Откройте его ещё раз.');
-    requireValue(row.topic !== 'protection' || action.kind === 'message', 'Напишите ответ по защите проекта.');
-    const reply = { ...replyFields(action, minskMinute(now)), answeredAt: now.toISOString(), authorRole: user.role };
+    const fields = receipt ? { kind: 'acknowledged' } : replyFields(action, minskMinute(now));
+    const reply = { ...fields, answeredAt: now.toISOString(), authorRole: user.role };
     if (row.reply) (row.previousReplies ??= []).push(row.reply);
     row.reply = reply;
     row.revision++;

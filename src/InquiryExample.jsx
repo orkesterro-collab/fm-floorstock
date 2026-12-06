@@ -9,7 +9,11 @@ const logist = { id: 'logist', role: 'logist' };
 const product = { sku: '3456', source: '1С УТ · Минск', name: 'Spc Floor Granit Дуб мироока', unit: 'м²' };
 
 function createExample() {
-  const state = { shops: [{id: partner.shop}], people: [partner], stock: [product], inquiries: [], orders: [] };
+  const state = { shops: [{id: partner.shop, name: 'Магазин партнёра'}], people: [partner], stock: [product], inquiries: [], orders: [] };
+  updateInquiry(state, partner, {
+    type: 'protection', id: 'example-project', sku: product.sku, source: product.source,
+    project: 'ЖК «Сосны», корпус 2',
+  }, null, new Date('2026-11-29T08:00:00Z'));
   const row = updateInquiry(state, partner, {
     type: 'ask', id: 'example', sku: product.sku, source: product.source, qty: 50,
     neededOn: '2026-12-31', comment: 'Нужен одной партии',
@@ -24,7 +28,7 @@ function createExample() {
 export default function InquiryExample() {
   const [sample, setSample] = useState(createExample);
   const [panel, setPanel] = useState(null);
-  const row = sample.inquiries[0];
+  const [staffView, setStaffView] = useState(false);
 
   function readReply(request, replyIndex) {
     setSample(current => {
@@ -33,25 +37,30 @@ export default function InquiryExample() {
       return next;
     });
   }
-  function submit(values) {
+  function change(user, action) {
     const next = structuredClone(sample);
-    updateInquiry(next, panel.mode === 'reply' ? logist : partner, {
-      ...values, type: panel.mode, id: row.id, revision: panel.row.revision,
-    }, null, exampleTime);
+    updateInquiry(next, user, action, null, exampleTime);
     setSample(next);
+  }
+  function submit(values) {
+    change(staffView ? logist : partner, { ...values, type: panel.mode, id: panel.row.id, revision: panel.row.revision });
     setPanel(null);
   }
 
   return <>
     <div className="example-tools">
       <small>Демо на 05.12.2026</small>
-      {row.orderId ? <button type="button" className="inquiry-button" onClick={() => setSample(createExample())}>Повторить пример</button>
-        : <button type="button" className="inquiry-button" onClick={() => setPanel({mode: 'reply', row})}>
-          <MessageSquare size={16} aria-hidden="true" />Ответить как логист
-        </button>}
+      <button type="button" className="inquiry-button" onClick={() => setStaffView(!staffView)}>
+        <MessageSquare size={16} aria-hidden="true" />{staffView ? 'Посмотреть как партнёр' : 'Ответить как логист'}
+      </button>
+      {sample.inquiries.some(row => row.orderId || row.reply?.kind === 'acknowledged') &&
+        <button type="button" className="inline-link" onClick={() => { setSample(createExample()); setStaffView(false); }}>Повторить пример</button>}
     </div>
-    <InquiryList rows={sample.inquiries} viewerId={partner.id} asOf={exampleTime} expandLatest
-      onRead={readReply} onConvert={request => setPanel({mode: 'convert', row: request})} />
+    <InquiryList rows={sample.inquiries} staff={staffView} viewerId={staffView ? logist.id : partner.id}
+      shops={sample.shops} people={sample.people} asOf={exampleTime} expandLatest
+      onRead={readReply} onReply={row => setPanel({mode: 'reply', row})}
+      onAcknowledge={row => change(logist, { type: 'acknowledge', id: row.id, revision: row.revision })}
+      onConvert={row => setPanel({mode: 'convert', row})} />
     {panel && <InquirySheet panel={panel} product={product} asOf={exampleTime} onClose={() => setPanel(null)} onSubmit={submit} />}
   </>;
 }
