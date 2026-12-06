@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { AlarmClock, CalendarX, ClipboardCheck, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
-import { dispatchFilter, missedAlert, openStages, orderAlerts, paymentAlert, readyStatus, sentStatus, shippedStatus, shippingAlert } from './order-status';
+import { AlarmClock, Ban, CalendarX, ClipboardCheck, Clock3, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
+import { cancellationFilter, cancelledStatus, dispatchFilter, missedAlert, openStages, orderAlerts, paymentAlert, readyStatus, sentStatus, shippedStatus, shippingAlert } from './order-status';
 
 const symbols = {
+  [cancellationFilter]: [Clock3, 'Партнёр запросил отмену. Бронь сохраняется до решения оператора.'],
+  [cancelledStatus]: [Ban, 'Заказы, по которым снята бронь.'],
   [missedAlert]: [CalendarX, 'Подтверждённая дата вывоза прошла, заказ ещё на складе.'],
   [dispatchFilter]: [Truck, 'Заявки на отгрузку. Сначала ожидающие решения оператора, затем подтверждённые по датам вывоза.'],
   [paymentAlert]: [CreditCard, 'До полной предоплаты осталась сумма к внесению.'],
@@ -14,7 +16,7 @@ const symbols = {
   [shippedStatus]: [Truck, 'Под списком заказов открывается архив отгрузок за текущий год со своим поиском.'],
 };
 
-const filterTitles = { '': 'Все заказы', [sentStatus]: 'Ждут подтверждения', 'Принят': 'В работе', [readyStatus]: 'Можно отгружать', [shippedStatus]: 'Архив отгрузок' };
+const filterTitles = { '': 'Все заказы', [sentStatus]: 'Ждут подтверждения', 'Принят': 'В работе', [readyStatus]: 'Можно отгружать', [shippedStatus]: 'Архив отгрузок', [cancelledStatus]: 'Отменённые' };
 const shortAlerts = { [paymentAlert]: 'К оплате', [shippingAlert]: 'К вывозу', [missedAlert]: 'Срыв отгрузки' };
 const filterLabel = status => filterTitles[status] || status;
 
@@ -25,7 +27,7 @@ export function OrderSymbol({ status, size = 16 }) {
 
 export function OrderLegend() {
   return <ul className="sheet-content stock-legend order-legend">
-    {['', ...openStages, dispatchFilter, ...orderAlerts, shippedStatus].map(status => <li key={status}>
+    {['', ...openStages, dispatchFilter, ...orderAlerts, cancellationFilter, cancelledStatus, shippedStatus].map(status => <li key={status}>
       <span className={orderAlerts.includes(status) ? 'legend-symbol urgent' : 'legend-symbol'}><OrderSymbol status={status} size={23} /></span>
       <div><strong>{filterLabel(status)}</strong><span>{symbols[status][1]}</span></div>
     </li>)}
@@ -50,6 +52,8 @@ export function useOrderScope(user) {
 export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, onMineChange }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
   const alerts = orderAlerts.filter(label => label === missedAlert || view.alertCounts[label] > 0);
+  const cancellationFilters = [[cancellationFilter, view.cancellationCount], [cancelledStatus, view.cancelledCount]]
+    .filter(([value, count]) => count > 0 || view.active === value);
   const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
   const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год'
     : view.active === dispatchFilter ? 'Заявки в отгрузке' : view.active ? filterLabel(view.active) : scope;
@@ -80,6 +84,12 @@ export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, 
           </button>;
         })}
       </div>
+      {cancellationFilters.length > 0 && <div className="cancel-filters" role="group" aria-label="Отмена заказов">
+        {cancellationFilters.map(([value, count]) => <button type="button" className="cancel-filter" key={value}
+          aria-pressed={view.active === value} onClick={() => toggle(value)}>
+          <OrderSymbol status={value} />{filterLabel(value)} <b>{count}</b>
+        </button>)}
+      </div>}
     </>}
     <div className="order-list-scope">
       <span role="status" aria-atomic="true">{heading}{' · '}{view.active === dispatchFilter ? dispatchCount : view.rows.length}</span>

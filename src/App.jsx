@@ -10,10 +10,12 @@ import PickingPanel, { DispatchQueue } from './PickingPanel';
 import { createPicking, decidePicking, dispatchView, readyStatus } from './picking';
 import { demoWarehouseReport } from './warehouse-load';
 import { isPendingInquiry, minskDay as today, unreadReplyCount, updateInquiry } from './inquiries';
-import { attentionLabels, dispatchFilter, isOpenOrder, orderFilterView, orderStages, overdueOrderDeadline, remainingPrepayment, sentStatus, shippedStatus, validDate } from './order-status';
+import { attentionLabels, awaitsCancellation, dispatchFilter, isOpenOrder, orderFilterView, orderStages, overdueOrderDeadline, remainingPrepayment, sentStatus, shippedStatus, validDate } from './order-status';
 import OrderFilters, { OrderLegend, OrderSymbol, useOrderScope } from './OrderFilters';
 import OrderNotes, { OrderCommentField } from './OrderNotes';
 import OrderContents, { OrderNeededDateField, OrderReferenceField } from './OrderContents';
+import OrderCancellation, { CancellationBadge } from './OrderCancellation';
+import { changeCancellation } from './order-cancellation';
 import useOrderSheet from './useOrderSheet';
 import PartnerConditions, { PartnerConditionsDetails } from './PartnerConditions';
 import { orderItems, orderPrice, quoteDraft } from './order-items';
@@ -103,9 +105,10 @@ function OrderDeadline({ label, value, day, order, fallback }) {
   </dd></div>;
 }
 
-function OrderDetails({ order, booking, day, admin, company, sellerName, notes, busy }) {
+function OrderDetails({ order, booking, day, user, company, sellerName, busy, onCancellation }) {
+  const admin = user.role === 'admin';
   const stage = booking ? dispatchFilter : order.status;
-  const editable = admin && orderStages.includes(order.status);
+  const editable = admin && orderStages.includes(order.status) && !awaitsCancellation(order);
   const remaining = remainingPrepayment(order);
   const perItemTerms = order.prepayment == null && order.items?.some(line => line.prepayment != null);
   const prepaymentExpected = order.prepayment > 0 || (perItemTerms && order.items.some(line => line.prepayment > 0));
@@ -139,7 +142,8 @@ function OrderDetails({ order, booking, day, admin, company, sellerName, notes, 
     </div>
     <OrderContents order={order} detailed showCosts={admin} />
     <div className="order-detail-total"><span>Итого по заказу</span><strong>{order.amount == null ? 'Уточняется' : money(order.amount) + ' BYN'}</strong></div>
-    <OrderNotes notes={notes} />
+    <OrderNotes notes={order.notes} />
+    <OrderCancellation order={order} booking={booking} user={user} busy={busy} onAction={onCancellation} />
     {editable && <details className="order-disclosure"><summary>Изменить заказ</summary><div className="order-edit-fields">
       <Field label="Статус заказа"><Select name="status" defaultValue={order.status}>{orderStages.map(stage => <option key={stage}>{stage}</option>)}</Select></Field>
       <Field label="Склад отгрузки"><Select name="warehouse" defaultValue={order.warehouse || ''}>
@@ -339,6 +343,14 @@ export default function App() {
   async function reviewPicking(values) {
     await mutate(fresh => decidePicking(fresh, user, { ...values, shop: shopId }));
   }
+  async function cancelOrder(order, action) {
+    setBusy(true); setError('');
+    try {
+      await mutate(fresh => changeCancellation(fresh, user, {shop: order.shop, id: order.id, revision: order.revision, action}));
+      setNotice(action === 'request' ? 'Запрос на отмену передан оператору' : action === 'decline' ? 'Заказ остался в работе' : 'Заказ ' + order.id + ' отменён');
+    } catch (failure) { setError(failure.message || 'Не удалось сохранить отмену.'); }
+    finally { setBusy(false); }
+  }
   async function submitDraft(details) {
     const prices = quoteDraft(draft, state.stock).lines.map(line => line.price);
     const order = await cart.checkout(details, current => mutate(fresh => placeDraftOrder(fresh, user, shopId, { ...current, prices }, catalogue.rows)));
@@ -384,18 +396,18 @@ export default function App() {
         if (!product) throw new Error('У выбранного покрытия нет цены.');
         if (fresh.orders.some(order => order.shop === shopId && order.id === values.id.trim())) throw new Error('Такой номер заказа уже используется.');
         const qty = Number(values.qty);
-        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, shortName: product.shortName, brandId: product.brandId, utFolderId: product.utFolderId, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
+        action = { type: 'order', order: { id: values.id, reference: values.reference, orderComment: values.orderComment, neededOn: values.neededOn, shop: shopId, seller: values.seller, sku: product.sku, name: product.name, shortName: product.shortName, source: product.source, supplyType: product.supplyType, brandId: product.brandId, utFolderId: product.utFolderId, unit: product.unit || 'м²', qty, amount: Math.round(qty * Math.round(orderPrice(product) * 100)) / 100, prepayment: product.prepayment ?? null, paidAmount: 0, status: sentStatus, revision: 1, date: today(), saleDate: '' } };
       }
       if (modal === 'Заказ') {
         const current = fresh.orders.find(order => order.shop === shopId && order.id === selected.id);
-        if (!current || current.revision !== selected.revision) throw new Error('Заказ изменился. Закройте карточку и откройте его снова.');
+        if (!current || current.revision !== liveOrder?.revision) throw new Error('Заказ изменился. Закройте карточку и откройте его снова.');
         action = { type: 'order', order: { ...current, amount: current.amount ?? (values.amount ? Number(values.amount) : null),
           prepayment: values.prepayment === '' ? null : Number(values.prepayment), paidAmount: Number(values.paidAmount),
           warehouse: values.warehouse, shipBy: values.shipBy, status: values.status, saleDate: values.status === 'Отгружен' ? current.saleDate || today() : '', revision: current.revision + 1 } };
       }
       if (!action) throw new Error('Не удалось определить действие. Откройте форму снова.');
       await mutate(latest => {
-        if (modal === 'Заказ' && latest.orders.find(row => row.shop === shopId && row.id === selected.id)?.revision !== selected.revision) throw new Error('Заказ изменился. Откройте его ещё раз.');
+        if (modal === 'Заказ' && latest.orders.find(row => row.shop === shopId && row.id === selected.id)?.revision !== liveOrder.revision) throw new Error('Заказ изменился. Откройте его ещё раз.');
         if (modal === 'Новый заказ' && latest.orders.some(row => row.shop === shopId && row.id === action.order.id)) throw new Error('Такой номер заказа уже используется.');
         apply(latest, user, action);
       });
@@ -431,7 +443,7 @@ export default function App() {
       const date = inArchive ? order.saleDate : order.date;
       return <article className="order-card" key={`${order.shop}/${order.id}`}>
         <div className="order-card-top">{getPickingControls?.(order)}<button type="button" className="order-card-open" onClick={() => openModal('Заказ', order)}
-          aria-label={['Заказ ' + order.id, order.reference, stage, ...labels, owner].filter(Boolean).join(', ')}>
+          aria-label={['Заказ ' + order.id, order.reference, stage, awaitsCancellation(order) && 'Отмена на согласовании', ...labels, owner].filter(Boolean).join(', ')}>
           <strong>{order.id}</strong>{order.reference && <span className="order-reference"> · {order.reference}</span>}
         </button></div>
         <dl className="order-deadlines">
@@ -449,6 +461,7 @@ export default function App() {
         </div>
         <span className="order-card-bottom"><span className="status order-stage"><OrderSymbol status={stage} />{stage}</span><strong className="amount">{order.amount == null ? 'Цена уточняется' : <>{money(order.amount)} <span>BYN</span></>}</strong></span>
         <AlertBadges labels={labels} />
+        <CancellationBadge order={order} />
       </article>;
     })}</div>;
   }
@@ -618,8 +631,10 @@ export default function App() {
             </button>;
           })}</div><p className="form-note">Демонстрационные профили.</p></div>
           : <form className="sheet-content" onSubmit={submit}>
-                {modal === 'Заказ' && <OrderDetails order={selected} booking={dispatch.byOrder.get(selected.id)} day={orderDay} admin={admin}
-                  company={company} sellerName={personName(selected.seller)} notes={liveOrder?.notes} busy={busy} />}
+                {orderOpen && (liveOrder ? <OrderDetails key={JSON.stringify([liveOrder.shop, liveOrder.id, liveOrder.revision])}
+                  order={liveOrder} booking={dispatch.byOrder.get(liveOrder.id)} day={orderDay} user={user}
+                  company={company} sellerName={personName(liveOrder.seller)} busy={busy} onCancellation={action => cancelOrder(liveOrder, action)} />
+                  : <p className="form-error" role="alert">Заказ больше недоступен.</p>)}
                 {modal === 'План на месяц' && <><Field label="Месяц"><input type="month" name="month" defaultValue={month} required /></Field><Field label="План продаж, BYN"><input type="number" inputMode="decimal" name="amount" min="0" max="1000000000" step="0.01" defaultValue={target || ''} required /></Field></>}
                 {modal === 'Приглашение' && <><Field label="Имя сотрудника"><input name="name" autoComplete="off" maxLength={160} placeholder="Имя и фамилия" required /></Field><Field label="Email сотрудника"><input type="email" name="email" inputMode="email" autoComplete="off" maxLength={160} placeholder="name@example.com" required /></Field><Field label="Роль"><Select name="role"><option value="seller">Продавец</option>{admin && <option value="director">Директор магазина</option>}</Select></Field><div className="info-card"><Info size={18} /><p>Будет создано демо-приглашение. Письмо на этот адрес не отправляется.</p></div></>}
                 {modal === 'Новый магазин' && <><Field label="Название магазина"><input name="name" maxLength={160} required /></Field><Field label="Код партнёра из 1С" hint="Латинские буквы, цифры, дефис или подчёркивание"><input name="id" autoCapitalize="none" autoComplete="off" pattern="[A-Za-z0-9_-]+" maxLength={160} required /></Field></>}

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CalendarX, X } from 'lucide-react';
-import { missedPickup, missedAlert, readyStatus } from './order-status';
+import { awaitsCancellation, cancelledStatus, missedPickup, missedAlert, readyStatus } from './order-status';
 import { pickingMode, pickingStatusLabel } from './picking';
 import { commentLimit } from './order-comments';
 import ShippingCalendar from './ShippingCalendar';
@@ -11,7 +11,12 @@ const demoNote = 'Демо · Заявка сохраняется только �
 
 function OrderNumbers({ ids, orders }) {
   return <ul className="picking-order-numbers" aria-label="Заказы в заявке">
-    {ids.map(id => <li key={id}><strong>{id}</strong>{orders.get(id)?.reference && <span> / {orders.get(id).reference}</span>}</li>)}
+    {ids.map(id => {
+      const order = orders.get(id);
+      return <li key={id}><strong>{id}</strong>{order?.reference && <span> / {order.reference}</span>}
+        {order?.status === cancelledStatus && <span> · Отменён</span>}
+        {order && awaitsCancellation(order) && <span> · Запрошена отмена</span>}</li>;
+    })}
   </ul>;
 }
 
@@ -100,6 +105,7 @@ function PickingDetails({ request, orders, day, canDecide, onDecide, onOpen, run
   if (!request) return <div className="sheet-content"><p>Заявка недоступна.</p>
     <button type="button" className="secondary-button" onClick={() => onOpen({ view: 'list' })}>Все заявки на сборку</button></div>;
   const urgent = request.mode === 'urgent';
+  const awaitingOrder = request.orderIds.find(id => orders.has(id) && awaitsCancellation(orders.get(id)));
   return <div className="sheet-content picking-content">
     <div className="picking-state-line" aria-live="polite">
       <strong className="picking-state" data-status={request.status}>{pickingStatusLabel(request)}</strong>
@@ -120,7 +126,8 @@ function PickingDetails({ request, orders, day, canDecide, onDecide, onOpen, run
     </div>}
     {canDecide && request.status === 'sent' && <div className="picking-decisions">
       {!refusing && <>
-        <button type="button" className="primary-button" disabled={busy}
+        {awaitingOrder && <p>Партнёр запросил отмену {awaitingOrder}. Откройте «На отмену» в заказах.</p>}
+        <button type="button" className="primary-button" disabled={busy || Boolean(awaitingOrder)}
           onClick={() => run(() => onDecide({ id: request.id, decision: 'accepted', reason: '' }))}>
           Подтвердить и передать на склад
         </button>
