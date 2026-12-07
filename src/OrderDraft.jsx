@@ -36,7 +36,8 @@ function readDraft(raw) {
     || (value.neededOn !== undefined && typeof value.neededOn !== 'string')) {
     throw new Error('Не удалось прочитать сохранённый заказ.');
   }
-  return { orderComment: '', neededOn: '', ...value };
+  const protectionReviews = Array.isArray(value.protectionReviews) ? value.protectionReviews.filter(key => typeof key === 'string') : [];
+  return { orderComment: '', neededOn: '', ...value, protectionReviews };
 }
 
 export function useOrderDraft(userId, shopId) {
@@ -67,7 +68,7 @@ export function useOrderDraft(userId, shopId) {
     });
   }
 
-  function save(row, original) {
+  function save(row, original, checkProtections) {
     return change(current => {
       let rows = current.rows;
       if (original && !sameLine(original, row)) {
@@ -79,12 +80,16 @@ export function useOrderDraft(userId, shopId) {
       const index = rows.findIndex(previous => sameLine(previous, row));
       if (index === -1) rows.push(row);
       else rows[index] = row;
-      return { ...current, rows };
+      const protectionReviews = checkProtections(rows, current.protectionReviews);
+      return { ...current, rows, protectionReviews };
     });
   }
 
   function remove(row) {
-    return change(current => ({ ...current, rows: current.rows.filter(previous => !sameLine(previous, row)) }));
+    return change(current => {
+      const rows = current.rows.filter(previous => !sameLine(previous, row));
+      return { ...current, rows, protectionReviews: rows.length ? current.protectionReviews : [] };
+    });
   }
 
   function loadExample(rows) {
@@ -200,8 +205,8 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     }
     setSaving(true);
     try {
-      await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards, splitPacks: pack.split}) }, original);
-      onSaved();
+      const result = await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards, splitPacks: pack.split}) }, original);
+      if (result !== null) onSaved();
     } catch (failure) {
       setError(failure.message);
     } finally {

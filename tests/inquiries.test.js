@@ -83,11 +83,15 @@ test('a comment on an unstocked item needs neither a date nor a quantity and cre
 
 test('project protection records one staff receipt, visible after reload, without creating an order or reserving stock', () => {
   const { state, partner, ask, change } = fixture();
-  const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', qty: '42,5', comment: '' };
+  const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', qty: '42,5', clientName: '  Ирина  ', clientPhoneLast4: '0042', comment: '' };
   const operator = { id: 'fs', role: 'admin' };
   const orders = structuredClone(state.orders), stock = structuredClone(state.stock);
   assert.throws(() => change(partner, { ...request, project: '   ' }), /проект/);
   for (const qty of [undefined, '', 0, '−2', 'много']) assert.throws(() => change(partner, { ...request, qty }), /количество/i);
+  for (const clientPhoneLast4 of [undefined, '123', '12345', '+375291234567', '3e02', 42]) {
+    assert.throws(() => change(partner, { ...request, clientPhoneLast4 }), /4 цифры/);
+  }
+  for (const clientName of ['', '   ', 'а'.repeat(161)]) assert.throws(() => change(partner, { ...request, clientName }), /имя клиента/i);
   const register = structuredClone(state.tradeProtections);
   const row = change(partner, request);
   assert.equal(change(partner, request), row);
@@ -105,7 +109,9 @@ test('project protection records one staff receipt, visible after reload, withou
   assert.throws(() => change(staff, { type: 'reply', id: row.id, revision: 2, kind: 'message', comment: 'Ещё ответ' }));
   const [saved] = visible(JSON.parse(JSON.stringify(state)), partner).inquiries;
   assert.equal(saved.project, row.project);
-  assert.equal(saved.qty, 42.5);
+  assert.deepEqual([saved.qty, saved.clientName, saved.clientPhoneLast4], [42.5, 'Ирина', '0042']);
+  const foreign = state.people.find(person => person.shop !== partner.shop);
+  assert.equal(visible(state, foreign).inquiries.length, 0);
   assert.deepEqual(state.tradeProtections, register);
   assert.deepEqual(inquiryReplies(saved), [{ kind: 'acknowledged', answeredAt: now.toISOString(), authorRole: 'admin' }]);
   assert.equal(isPendingInquiry(saved), false);
@@ -126,8 +132,10 @@ test('older supply requests stay under logistics and protection messages remain 
   assert.equal(inquiryTopic(supply), 'logistics');
   assert.throws(() => change(staff, {type: 'acknowledge', id: supply.id, revision: 1}));
   assert.throws(() => change(staff, {type: 'reply', kind: 'acknowledged', id: supply.id, revision: 1}));
-  const row = change(partner, {...ask, type: 'protection', id: 'legacy-project', project: 'Дом на Лесной', qty: 14});
+  const row = change(partner, {...ask, type: 'protection', id: 'legacy-project', project: 'Дом на Лесной', qty: 14, clientName: 'Ирина', clientPhoneLast4: '0042'});
   delete row.qty;
+  delete row.clientName;
+  delete row.clientPhoneLast4;
   assert.equal(change(partner, {...ask, type: 'protection', id: row.id}), row);
   row.reply = {kind: 'message', comment: 'Уточним номер корпуса.', readBy: [partner.id]};
   row.revision = 2;

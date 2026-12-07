@@ -12,7 +12,7 @@ function createExample() {
   const state = { shops: [{id: partner.shop, name: 'Магазин партнёра'}], people: [partner], stock: [product], inquiries: [], orders: [] };
   updateInquiry(state, partner, {
     type: 'protection', id: 'example-project', sku: product.sku, source: product.source,
-    project: 'ЖК «Сосны», корпус 2', qty: 72.5,
+    project: 'ЖК «Сосны», корпус 2', qty: 72.5, clientName: 'Ирина', clientPhoneLast4: '0042',
   }, null, new Date('2026-11-29T08:00:00Z'));
   const row = updateInquiry(state, partner, {
     type: 'ask', id: 'example', sku: product.sku, source: product.source, qty: 50,

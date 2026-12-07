@@ -1,3 +1,4 @@
+import { checkProtectionQuantities } from './project-protections.js';
 import { sentStatus, validDate } from './order-status.js';
 import { orderPrice, orderReference, referenceLimit } from './order-items.js';
 import { productDescription } from './product-description.js';
@@ -50,7 +51,11 @@ function protectionFields(values) {
   requireValue(project && project.length <= referenceLimit, 'Укажите название или адрес проекта, до ' + referenceLimit + ' символов.');
   const qty = quantity(values.qty);
   requireValue(qty != null, 'Укажите количество товара для защиты проекта.');
-  return { project, qty, comment: commentText(values.comment) };
+  const clientName = typeof values.clientName === 'string' ? values.clientName.trim() : '';
+  requireValue(clientName && clientName.length <= referenceLimit, 'Укажите имя клиента, до ' + referenceLimit + ' символов.');
+  const clientPhoneLast4 = values.clientPhoneLast4;
+  requireValue(typeof clientPhoneLast4 === 'string' && /^[0-9]{4}$/.test(clientPhoneLast4), 'Укажите последние 4 цифры телефона клиента.');
+  return { project, qty, clientName, clientPhoneLast4, comment: commentText(values.comment) };
 }
 
 export function replyFields(values, currentMinute = minskMinute()) {
@@ -132,6 +137,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
       unit: listed.unit || 'м²', shop: shopId, author: user.id,
       ...fields, createdAt: now.toISOString(), revision: 1, reply: null, orderId: '',
     };
+    checkProtectionQuantities(state.tradeProtections, [next], today, action.protectionReviews);
     state.inquiries = [next, ...rows];
     return next;
   }
@@ -170,7 +176,7 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
   for (let suffix = 2; state.orders.some(order => order.shop === row.shop && order.id === id); suffix++) id = base + '-' + suffix;
   const { qty, deliveryOn } = row.reply;
   const shortName = row.shortName || product?.shortName;
-  state.orders.push({
+  const order = {
     id, reference: orderReference(action.reference), shop: row.shop, seller: state.people.some(person => person.id === row.author && person.shop === row.shop) ? row.author : '',
     ...initialOrderComment(action.orderComment, user, now),
     ...productDescription(product), ...productDescription(row),
@@ -181,7 +187,9 @@ export function updateInquiry(state, user, action, productTerms, now = new Date(
     status: sentStatus, date: today, saleDate: '', revision: 1,
     inquiryId: row.id, inquiryNumber: row.number, neededOn: row.neededOn || '', deliveryOn,
     ...(row.earliestDelivery && { earliestDelivery: true }),
-  });
+  };
+  checkProtectionQuantities(state.tradeProtections, [order], today, action.protectionReviews);
+  state.orders.push(order);
   row.orderId = id;
   row.revision++;
   return row;

@@ -8,7 +8,7 @@ import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
 import { productResources } from './product-resources.js';
-import { demoTradeProtections } from './project-protections.js';
+import { checkProtectionQuantities, demoTradeProtections } from './project-protections.js';
 import { addDemoBrandSales } from './demo-brand-sales.js';
 import { recordSalesTransition } from './brand-sales.js';
 import { addDemoOrderHistory, addDemoPickingHistory, addDemoSupplyTerms } from './demo-order-history.js';
@@ -274,6 +274,7 @@ export function placeDraftOrder(state, user, shop, draft, catalogue, now = new D
   reference, neededOn, items, warehouse, amount:total, paidAmount:0, status:sentStatus, date, saleDate:'', revision:1,
   ...initialOrderComment(draft.orderComment, staff ? user : author, now),
  };
+ checkProtectionQuantities(state.tradeProtections, items, date, draft.protectionReviews);
  state.orders.push(order);
  return order;
 }

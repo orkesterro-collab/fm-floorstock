@@ -5,7 +5,8 @@ import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import InquiryExample from './InquiryExample';
-import { activeProductProtections } from './project-protections';
+import { useProtectionReview } from './ProtectionWarning';
+import { activeProductProtections, checkProtectionQuantities } from './project-protections';
 import ReadyOrders from './ReadyOrders';
 import PickingPanel, { DispatchQueue } from './PickingPanel';
 import { createPicking, decidePicking, dispatchView, readyStatus } from './picking';
@@ -242,6 +243,7 @@ export default function App() {
   state.stock = state.stock.map(row => catalogueProduct(row, catalogue.rows.get(row.sku)));
   const shopId = admin ? state.shops.find(item => item.id === shop)?.id || state.shops[0]?.id || '' : user.shop;
   const cart = useOrderDraft(user.id, shopId);
+  const { review, warning } = useProtectionReview(JSON.stringify([user.id, shopId, page, modal, Boolean(draftPanel), inquiryPanel?.id || inquiryPanel?.row?.id]));
   const { draft } = cart;
   const draftCount = new Set(draft.map(line => line.displaySku || line.sku)).size;
   const activeShop = state.shops.find(item => item.id === shopId);
@@ -376,9 +378,15 @@ export default function App() {
     } catch (failure) { setError(failure.message || 'Не удалось сохранить отмену.'); }
     finally { setBusy(false); }
   }
+  function saveDraftRow(row, original) {
+    return review(accepted => cart.save(row, original, (rows, prior) =>
+      checkProtectionQuantities(readState(sample).tradeProtections, rows, today(), [...prior, ...accepted])));
+  }
   async function submitDraft(details) {
     const prices = quoteDraft(draft, state.stock).lines.map(line => line.price);
-    const order = await cart.checkout(details, current => mutate(fresh => placeDraftOrder(fresh, user, shopId, { ...current, prices }, catalogue.rows)));
+    const order = await review(accepted => cart.checkout(details, current => mutate(fresh =>
+      placeDraftOrder(fresh, user, shopId, { ...current, prices, protectionReviews: [...current.protectionReviews, ...accepted] }, catalogue.rows))));
+    if (!order) return;
     setDraftPanel(null);
     go('Заказы');
     setNotice('Заказ ' + order.id + ' выслан');
@@ -387,10 +395,12 @@ export default function App() {
     const { mode, id, item, row } = inquiryPanel;
     const target = item || row;
     const action = { ...values, type: mode, id: id || row.id, sku: target.sku, source: target.source, shop: shopId, revision: row?.revision };
-    const { saved, linkedOrder } = await mutate(fresh => {
-      const saved = updateInquiry(fresh, user, action, catalogue.rows.get(target.sku));
+    const result = await review(accepted => mutate(fresh => {
+      const saved = updateInquiry(fresh, user, { ...action, protectionReviews: accepted }, catalogue.rows.get(target.sku));
       return { saved, linkedOrder: mode === 'convert' && fresh.orders.find(order => order.shop === saved.shop && order.id === saved.orderId) };
-    });
+    }));
+    if (!result) return;
+    const { saved, linkedOrder } = result;
     setInquiryPanel(null);
     if (mode === 'convert') {
       go('Заказы'); setNotice('Оформлен заказ ' + saved.orderId);
@@ -437,11 +447,16 @@ export default function App() {
           warehouse: values.warehouse, shipBy: values.shipBy, status: values.status, saleDate: values.status === 'Отгружен' ? current.saleDate || today() : '', revision: current.revision + 1 } };
       }
       if (!action) throw new Error('Не удалось определить действие. Откройте форму снова.');
-      await mutate(latest => {
+      const saved = await review(accepted => mutate(latest => {
         if (modal === 'Заказ' && latest.orders.find(row => row.shop === shopId && row.id === selected.id)?.revision !== liveOrder.revision) throw new Error('Заказ изменился. Откройте его ещё раз.');
-        if (modal === 'Новый заказ' && latest.orders.some(row => row.shop === shopId && row.id === action.order.id)) throw new Error('Такой номер заказа уже используется.');
+        if (modal === 'Новый заказ') {
+          if (latest.orders.some(row => row.shop === shopId && row.id === action.order.id)) throw new Error('Такой номер заказа уже используется.');
+          checkProtectionQuantities(latest.tradeProtections, [action.order], today(), accepted);
+        }
         apply(latest, user, action);
-      });
+        return true;
+      }));
+      if (!saved) return;
       if (modal === 'Публикация') setMaterialKind(values.kind);
       setModal(null); setNotice(modal === 'Приглашение' ? 'Приглашение добавлено в демо. Письмо не отправлено.' : 'Сохранено в демо-кабинете');
     } catch (failure) { setError(failure.message || 'Не удалось сохранить изменения.'); } finally { setBusy(false); }
@@ -656,7 +671,7 @@ export default function App() {
       canDecide={admin} onClose={() => setPickingPanel(null)} onOpen={openPicking} onCreate={submitPicking} onDecide={reviewPicking}
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
     <OrderDraft key={JSON.stringify([user.id, shopId])} panel={draftPanel} onClose={() => setDraftPanel(null)}
-      stock={state.stock} {...cart} onSubmit={submitDraft} />
+      stock={state.stock} {...cart} save={saveDraftRow} onSubmit={submitDraft} />
     <dialog ref={dialog} className={orderOpen ? 'bottom-sheet order-sheet' : 'bottom-sheet'} aria-labelledby="sheet-title" onCancel={event => { event.preventDefault(); closeModal(); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeModal(); } }}>
       {modal && <>{!orderOpen && <div className="sheet-grip" aria-hidden="true" />}<div className="sheet-heading">
         {orderOpen && <span className="sheet-grip" aria-hidden="true" />}
@@ -700,6 +715,7 @@ export default function App() {
               </form>}
       </>}
     </dialog>
+    {warning}
     {notice && <div className="toast" role="status"><Check size={18} /><span>{notice.message || notice}</span>
       {notice.page && <button className="toast-action" onClick={() => { go(notice.page, { topic: notice.topic }); setNotice(''); }}>{notice.label}</button>}</div>}
   </div>;

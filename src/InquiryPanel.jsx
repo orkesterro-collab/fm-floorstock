@@ -133,6 +133,9 @@ export function InquiryList({ rows, topic, base, viewer, shops, people, onRead, 
         </div>
         <h2>{protection ? row.project : <ProductName item={row} compactSku />}</h2>
         {protection && <p className="inquiry-protection-line"><ProductName item={row} compactSku /><strong>{protectionAmount(row)}</strong></p>}
+        {protection && (row.clientName || row.clientPhoneLast4) && <p className="inquiry-by">
+          Клиент · {[row.clientName, row.clientPhoneLast4 && '•••• ' + row.clientPhoneLast4].filter(Boolean).join(' · ')}
+        </p>}
         {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
         {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
         {protection
@@ -201,9 +204,9 @@ function RequestFields({ unit, today }) {
   </div>;
 }
 
-function CommentField({ isReply, required = false, initial = '', placeholder }) {
+function CommentField({ isReply, required = false, initial = '', placeholder, rows = 3 }) {
   return <label className="field"><span>{isReply ? 'Комментарий к ответу' : 'Комментарий'}</span>
-    <textarea name="comment" rows={3} maxLength={commentLimit} required={required} defaultValue={initial}
+    <textarea name="comment" rows={rows} maxLength={commentLimit} required={required} defaultValue={initial}
       placeholder={placeholder ?? (isReply ? 'Что передать партнёру?' : 'Можно задать вопрос только здесь')} /></label>;
 }
 
@@ -260,7 +263,7 @@ export function InquirySheet({ panel, product, protections, onClose, onSubmit, a
     <div className="sheet-grip" aria-hidden="true" />
     <header className="sheet-heading"><h2 id="inquiry-title">{title}</h2>
       <button className="square-button" type="button" autoFocus disabled={busy} onClick={close} aria-label="Закрыть окно"><X size={20} /></button></header>
-    <form className="sheet-content inquiry-form" onSubmit={submit}>
+    <form className={mode === 'protection' ? 'sheet-content inquiry-form protection-form' : 'sheet-content inquiry-form'} onSubmit={submit}>
       <div className="inquiry-product">{row && <small>Запрос № {row.number}</small>}<h3><ProductName item={row || item} compactSku /></h3></div>
       {mode === 'ask' && <><RequestFields unit={unit} today={minute.slice(0, 10)} /><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
@@ -270,7 +273,21 @@ export function InquirySheet({ panel, product, protections, onClose, onSubmit, a
             <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны»" /></label>
           <QuantityField unit={unit} label={unit === 'м²' ? 'Метраж' : 'Количество'} required />
         </div>
-        <CommentField placeholder="Что важно знать о проекте?" />
+        <div className="inquiry-fields protection-client-fields">
+          <label className="field"><span>Имя клиента</span>
+            <input name="clientName" type="text" maxLength={referenceLimit} autoComplete="off" placeholder="Например, Ирина" required /></label>
+          <label className="field"><span>Последние 4 цифры телефона</span>
+            <input name="clientPhoneLast4" type="text" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4}
+              autoComplete="off" placeholder="Например, 0042" required onPaste={event => {
+                const pasted = event.clipboardData.getData('text').trim();
+                const digits = pasted.replace(/[^0-9]/g, '');
+                if (/^[+0-9 ().-]+$/.test(pasted) && digits.length > 4) {
+                  event.preventDefault();
+                  event.currentTarget.value = digits.slice(-4);
+                }
+              }} /></label>
+        </div>
+        <CommentField rows={2} placeholder="Что важно знать о проекте?" />
         <CurrentProtections rows={protections} />
       </>}
       {mode === 'reply' && <ReplyForm row={row} minute={minute} />}

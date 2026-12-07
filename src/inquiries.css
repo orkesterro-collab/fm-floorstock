@@ -67,6 +67,7 @@
   font-size: .6875rem; line-height: 1.2; font-variant-numeric: tabular-nums;
 }
 .protection-fields { grid-template-columns: minmax(0, 1fr) minmax(6.5rem, .45fr); }
+.protection-client-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .current-protections { padding: 10px 0; border-block: 1px solid var(--line); font-size: .875rem; }
 .current-protections h3 { margin: 0; font-size: .9375rem; }
 .current-protections ul { padding: 0; margin: 4px 0 0; list-style: none; }
@@ -84,3 +85,7 @@
 .toast .toast-action { color: inherit; text-decoration: underline; font-weight: 650; padding: 4px; }
 .bottom-nav.logistics-nav { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 340px) { .inquiry-fields { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 959px) {
+  .inquiry-form.protection-form { gap: 10px; padding-block: 14px calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
