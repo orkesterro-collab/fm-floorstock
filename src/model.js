@@ -8,6 +8,7 @@ import { initialOrderComment } from './order-comments.js';
 import { getDemoPartnerConditions } from './partner-conditions.js';
 import { parsePrepayment } from './prepayment.js';
 import { productResources } from './product-resources.js';
+import { demoTradeProtections } from './project-protections.js';
 import { addDemoBrandSales } from './demo-brand-sales.js';
 import { recordSalesTransition } from './brand-sales.js';
 import { addDemoOrderHistory, addDemoPickingHistory, addDemoSupplyTerms } from './demo-order-history.js';
@@ -157,6 +158,7 @@ export function updateDemoCatalogue(state) {
   }
  }
  const today = minskDay();
+ if (!Object.hasOwn(state, 'tradeProtections')) state.tradeProtections = demoTradeProtections(today);
  for (const [index, supplyType] of [[9,'Складской'], [10,'Складской'], [12,'Заказной']]) {
   const [sku, name] = demoProducts[index % demoProducts.length];
   const original = state.orders.find(row => row.id === 'ФС-' + (2401 + index) && row.shop === 'p-101' && row.revision === 1 &&
@@ -201,7 +203,7 @@ export function visible(s,user){
  if(user.role==='logist')return {...empty(),inquiries,user,
   shops:s.shops.map(({id,name})=>({id,name})),people:s.people.map(({id,name})=>({id,name}))};
  const admin=user.role==='admin',director=user.role==='director',shop=user.shop;
- const {brandSales, ...account}=s;
+ const {brandSales, tradeProtections, ...account}=s;
  const pickingRequests=(s.pickingRequests ?? []).filter(request=>admin||request.shop===shop);
  return {...account,inquiries,pickingRequests,stock:stockWithReservations(s),shops:s.shops.filter(x=>admin||x.id===shop),people:s.people.filter(x=>admin||(x.shop===shop&&(director||x.id===user.id))).map(({email,...x})=>x),
  orders:admin ? [...s.orders] : s.orders.filter(x=>x.shop===shop).map(partnerOrder),plans:Object.fromEntries(Object.entries(s.plans).filter(([k])=>admin||(director&&k.startsWith(shop+'/')))),user};

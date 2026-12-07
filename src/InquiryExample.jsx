@@ -12,7 +12,7 @@ function createExample() {
   const state = { shops: [{id: partner.shop, name: 'Магазин партнёра'}], people: [partner], stock: [product], inquiries: [], orders: [] };
   updateInquiry(state, partner, {
     type: 'protection', id: 'example-project', sku: product.sku, source: product.source,
-    project: 'ЖК «Сосны», корпус 2',
+    project: 'ЖК «Сосны», корпус 2', qty: 72.5,
   }, null, new Date('2026-11-29T08:00:00Z'));
   const row = updateInquiry(state, partner, {
     type: 'ask', id: 'example', sku: product.sku, source: product.source, qty: 50,
@@ -25,7 +25,7 @@ function createExample() {
   return state;
 }
 
-export default function InquiryExample() {
+export default function InquiryExample({ topic, base }) {
   const [sample, setSample] = useState(createExample);
   const [panel, setPanel] = useState(null);
   const [staffView, setStaffView] = useState(false);
@@ -51,12 +51,12 @@ export default function InquiryExample() {
     <div className="example-tools">
       <small>Демо на 05.12.2026</small>
       <button type="button" className="inquiry-button" onClick={() => setStaffView(!staffView)}>
-        <MessageSquare size={16} aria-hidden="true" />{staffView ? 'Посмотреть как партнёр' : 'Ответить как логист'}
+        <MessageSquare size={16} aria-hidden="true" />{staffView ? 'Посмотреть как партнёр' : topic === 'protection' ? 'Посмотреть как сотрудник' : 'Ответить как логист'}
       </button>
       {sample.inquiries.some(row => row.orderId || row.reply?.kind === 'acknowledged') &&
         <button type="button" className="inline-link" onClick={() => { setSample(createExample()); setStaffView(false); }}>Повторить пример</button>}
     </div>
-    <InquiryList rows={sample.inquiries} staff={staffView} viewerId={staffView ? logist.id : partner.id}
+    <InquiryList rows={sample.inquiries} topic={topic} base={base} viewer={staffView ? logist : partner}
       shops={sample.shops} people={sample.people} asOf={exampleTime} expandLatest
       onRead={readReply} onReply={row => setPanel({mode: 'reply', row})}
       onAcknowledge={row => change(logist, { type: 'acknowledge', id: row.id, revision: row.revision })}

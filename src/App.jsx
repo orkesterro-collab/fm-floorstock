@@ -5,6 +5,7 @@ import StockScreen, { StockLegend } from './StockScreen';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import InquiryExample from './InquiryExample';
+import { activeProductProtections } from './project-protections';
 import ReadyOrders from './ReadyOrders';
 import PickingPanel, { DispatchQueue } from './PickingPanel';
 import { createPicking, decidePicking, dispatchView, readyStatus } from './picking';
@@ -47,8 +48,15 @@ const isManagerHash = hash => hash === MANAGER_HASH || hash === MANAGER_STATS_HA
 const ARCHIVE_HASH = '#orders/shipped';
 const READY_HASH = '#orders/ready';
 const DISPATCH_HASH = '#orders/dispatch';
-const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', [DISPATCH_HASH]: 'Заказы', '#requests': 'Запросы', '#requests/example': INQUIRY_EXAMPLE, '#logist': 'Запросы', '#logist/example': INQUIRY_EXAMPLE, '#training': 'Обучение', [MANAGER_HASH]: 'Обучение', [MANAGER_STATS_HASH]: 'Статистика', '#conditions': CONDITIONS_PAGE };
-const isLogistHash = hash => hash === '#logist' || hash === '#logist/example';
+const requestPages = {
+  '#requests': 'Запросы', '#requests/protection': 'Запросы',
+  '#logist': 'Запросы', '#logist/protection': 'Запросы',
+  '#requests/example': INQUIRY_EXAMPLE, '#requests/example/protection': INQUIRY_EXAMPLE,
+  '#logist/example': INQUIRY_EXAMPLE, '#logist/example/protection': INQUIRY_EXAMPLE,
+};
+const requestTopicForHash = hash => hash.endsWith('/protection') ? 'protection' : 'logistics';
+const HASH_PAGES = { '#stock': 'Остатки', '#orders': 'Заказы', [ARCHIVE_HASH]: 'Заказы', [READY_HASH]: 'Заказы', [DISPATCH_HASH]: 'Заказы', ...requestPages, '#training': 'Обучение', [MANAGER_HASH]: 'Обучение', [MANAGER_STATS_HASH]: 'Статистика', '#conditions': CONDITIONS_PAGE };
+const isLogistHash = hash => hash.startsWith('#logist') && Object.hasOwn(requestPages, hash);
 const stageHash = { [readyStatus]: READY_HASH, [shippedStatus]: ARCHIVE_HASH, [dispatchFilter]: DISPATCH_HASH };
 const orderHash = stage => stageHash[stage] || '#orders';
 const hashStage = hash => Object.keys(stageHash).find(stage => stageHash[stage] === hash) || '';
@@ -64,8 +72,9 @@ function readState(fallback, saveHistory = false) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
     const previousVersion = stored?.demoOrderHistoryVersion;
     const previousSalesVersion = stored?.brandSales?.version;
+    const needsProtectionRegister = !stored || !Object.hasOwn(stored, 'tradeProtections');
     const state = validState(stored) ? updateDemoCatalogue(stored) : fallback;
-    if (saveHistory && state.demoOrderHistoryVersion && (state.demoOrderHistoryVersion !== previousVersion || state.brandSales?.version !== previousSalesVersion)) {
+    if (saveHistory && state.demoOrderHistoryVersion && (state.demoOrderHistoryVersion !== previousVersion || state.brandSales?.version !== previousSalesVersion || needsProtectionRegister)) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* Available for this visit. */ }
     }
     return state;
@@ -174,6 +183,7 @@ export default function App() {
   const [profile, setProfile] = useState(initialProfile);
   const [shop, setShop] = useState('p-101');
   const [page, setPage] = useState(() => HASH_PAGES[window.location.hash] || 'Обзор');
+  const [requestTopic, setRequestTopic] = useState(() => requestTopicForHash(window.location.hash));
   const [draftPanel, setDraftPanel] = useState(null);
   const [inquiryPanel, setInquiryPanel] = useState(null);
   const [pickingPanel, setPickingPanel] = useState(null);
@@ -199,10 +209,16 @@ export default function App() {
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => { const sync = event => { if (event.key === STORAGE_KEY) setSample(readState(demo())); }; window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync); }, []);
   useEffect(() => {
-    const refreshDay = () => setOrderDay(today());
-    const timer = window.setInterval(refreshDay, 60_000);
+    let timer;
+    function refreshDay() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setOrderDay(today(now));
+      timer = window.setTimeout(refreshDay, 60_000 - now.getTime() % 60_000);
+    }
+    refreshDay();
     document.addEventListener('visibilitychange', refreshDay);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshDay); };
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', refreshDay); };
   }, []);
   useEffect(() => {
     const element = dialog.current; if (!element) return;
@@ -269,6 +285,7 @@ export default function App() {
     if (ordersPage && filter !== list.active) setFilter(list.active);
   }, [ordersPage, filter, list.active]);
   const examplePage = page === INQUIRY_EXAMPLE;
+  const requestBase = (logist ? '#logist' : '#requests') + (examplePage ? '/example' : '');
   const fullHeading = page !== 'Обзор' && page !== 'Остатки' && !ordersPage && page !== 'Запросы' && !examplePage;
   const activeInquiry = inquiryPanel?.row || inquiryPanel?.item;
   const inquiryProduct = activeInquiry && state.stock.find(item => item.sku === activeInquiry.sku && item.source === activeInquiry.source);
@@ -277,11 +294,13 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
   }
-  function go(nextPage, { nextRole = role, orderStage = '' } = {}) {
+  function go(nextPage, { nextRole = role, orderStage = '', topic = requestTopic } = {}) {
     setPickingPanel(null);
     archiveOrigin.current = '';
+    const topicSuffix = topic === 'protection' ? '/protection' : '';
+    setRequestTopic(topic);
     const requestsHash = nextRole === 'logist' ? 'logist' : 'requests';
-    const hashes = { 'Статистика': MANAGER_STATS_HASH.slice(1), 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash, [INQUIRY_EXAMPLE]: requestsHash + '/example', 'Обучение': nextRole === 'brandManager' ? MANAGER_HASH.slice(1) : 'training', [CONDITIONS_PAGE]: 'conditions' };
+    const hashes = { 'Статистика': MANAGER_STATS_HASH.slice(1), 'Остатки': 'stock', 'Заказы': orderHash(orderStage), 'Запросы': requestsHash + topicSuffix, [INQUIRY_EXAMPLE]: requestsHash + '/example' + topicSuffix, 'Обучение': nextRole === 'brandManager' ? MANAGER_HASH.slice(1) : 'training', [CONDITIONS_PAGE]: 'conditions' };
     setPageHash(hashes[nextPage] || '');
     setPage(nextPage); setQuery(''); setArchiveQuery(''); setFilter(orderStage);
     if (nextPage === 'Обучение') setMaterialKind('Обучение');
@@ -315,6 +334,11 @@ export default function App() {
       focusPageTitle();
     } else if (hash === ARCHIVE_HASH) go('Заказы', { orderStage: shippedStatus });
     else if (hashStage(hash)) go('Заказы', { orderStage: hashStage(hash) });
+    else if (Object.hasOwn(requestPages, hash)) {
+      const topic = requestTopicForHash(hash);
+      if (page === requestPages[hash]) setRequestTopic(topic);
+      else go(requestPages[hash], { topic });
+    }
     else go(HASH_PAGES[hash] || 'Обзор');
   });
   useEffect(() => {
@@ -374,7 +398,7 @@ export default function App() {
     }
     else if (mode === 'ask' || mode === 'protection') {
       const title = mode === 'protection' ? 'Запрос на защиту' : 'Запрос логисту';
-      setNotice({ message: title + ' № ' + saved.number + ' отправлен', page: 'Запросы', label: 'Открыть' });
+      setNotice({ message: title + ' № ' + saved.number + ' отправлен', page: 'Запросы', topic: saved.topic, label: 'Открыть' });
     }
     else setNotice('Ответ сохранён');
   }
@@ -429,7 +453,7 @@ export default function App() {
     }
     setDraftPanel(null); setInquiryPanel(null); setProfile({role: nextRole, id: account.id, shop: account.shop});
     setShop(account.shop || shopId || 'p-101'); setSelected(null); setModal(null); setNotice('');
-    go(nextRole === 'brandManager' ? 'Статистика' : nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole });
+    go(nextRole === 'brandManager' ? 'Статистика' : nextRole === 'logist' ? 'Запросы' : 'Обзор', { nextRole, topic: 'logistics' });
   }
   function orderCards(rows, getPickingControls) {
     if (!rows.length) {
@@ -555,11 +579,11 @@ export default function App() {
       {page === 'Остатки' && <StockScreen offline={catalogue.offline} stock={state.stock} feeds={state.feeds} draft={draft}
         onAsk={(item, mode) => setInquiryPanel({mode, id: demoId(), item})}
         onAdd={item => setDraftPanel({item})} onImport={admin ? () => openModal('Импорт остатков') : undefined} />}
-      {page === 'Запросы' && <InquiryList key={JSON.stringify([shopId, user.id])} rows={inquiries} staff={!partner} viewerId={user.id}
+      {page === 'Запросы' && <InquiryList key={JSON.stringify([shopId, user.id])} rows={inquiries} viewer={user} topic={requestTopic} base={requestBase}
         people={state.people} shops={state.shops} onRead={readReply} onAcknowledge={acknowledgeProtection}
         onReply={row => setInquiryPanel({mode: 'reply', row})} onConvert={row => setInquiryPanel({mode: 'convert', row})}
         onOrder={row => { const order = companyOrders.find(entry => entry.shop === row.shop && entry.id === row.orderId); if (order) openModal('Заказ', order); }} onStock={() => go('Остатки')} />}
-      {examplePage && <InquiryExample />}
+      {examplePage && <InquiryExample topic={requestTopic} base={requestBase} />}
       {ordersPage && <>
         {inArchive && <div className="order-archive-heading">
           <a className="archive-back" href={orderHash(archiveOrigin.current)}><ArrowLeft size={16} aria-hidden="true" />К заказам</a>
@@ -625,7 +649,9 @@ export default function App() {
       {['Остатки', 'Баллы', 'Планы продаж'].includes(page) &&
         <div aria-hidden="true" className="paper-vignette" data-page={page} />}
     </main>
-    {inquiryPanel && <InquirySheet panel={inquiryPanel} product={inquiryProduct} onClose={() => setInquiryPanel(null)} onSubmit={submitInquiry} />}
+    {inquiryPanel && <InquirySheet panel={inquiryPanel} product={inquiryProduct}
+      protections={inquiryPanel.mode === 'protection' ? activeProductProtections(sample.tradeProtections, inquiryProduct, orderDay) : null}
+      onClose={() => setInquiryPanel(null)} onSubmit={submitInquiry} />}
     {pickingPanel && <PickingPanel day={orderDay} panel={pickingPanel} shop={shopId} requests={pickingRequests} listRequests={listPicking} orders={companyOrders}
       canDecide={admin} onClose={() => setPickingPanel(null)} onOpen={openPicking} onCreate={submitPicking} onDecide={reviewPicking}
       report={pickingPanel.view === 'create' ? demoWarehouseReport(pickingPanel.warehouse, orderDay, sample.pickingRequests) : null} />}
@@ -675,6 +701,6 @@ export default function App() {
       </>}
     </dialog>
     {notice && <div className="toast" role="status"><Check size={18} /><span>{notice.message || notice}</span>
-      {notice.page && <button className="toast-action" onClick={() => { go(notice.page); setNotice(''); }}>{notice.label}</button>}</div>}
+      {notice.page && <button className="toast-action" onClick={() => { go(notice.page, { topic: notice.topic }); setNotice(''); }}>{notice.label}</button>}</div>}
   </div>;
 }

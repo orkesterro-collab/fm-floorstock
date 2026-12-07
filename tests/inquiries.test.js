@@ -83,12 +83,15 @@ test('a comment on an unstocked item needs neither a date nor a quantity and cre
 
 test('project protection records one staff receipt, visible after reload, without creating an order or reserving stock', () => {
   const { state, partner, ask, change } = fixture();
-  const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', comment: '' };
+  const request = { ...ask, type: 'protection', project: '  Дом на Лесной  ', qty: '42,5', comment: '' };
   const operator = { id: 'fs', role: 'admin' };
   const orders = structuredClone(state.orders), stock = structuredClone(state.stock);
   assert.throws(() => change(partner, { ...request, project: '   ' }), /проект/);
+  for (const qty of [undefined, '', 0, '−2', 'много']) assert.throws(() => change(partner, { ...request, qty }), /количество/i);
+  const register = structuredClone(state.tradeProtections);
   const row = change(partner, request);
   assert.equal(change(partner, request), row);
+  assert.equal(row.qty, 42.5);
   assert.deepEqual([row.topic, row.project, row.sku, row.source], ['protection', 'Дом на Лесной', ask.sku, ask.source]);
   assert.equal(isPendingInquiry(row), true);
   assert.equal(visible(state, staff).inquiries[0].id, row.id);
@@ -102,6 +105,8 @@ test('project protection records one staff receipt, visible after reload, withou
   assert.throws(() => change(staff, { type: 'reply', id: row.id, revision: 2, kind: 'message', comment: 'Ещё ответ' }));
   const [saved] = visible(JSON.parse(JSON.stringify(state)), partner).inquiries;
   assert.equal(saved.project, row.project);
+  assert.equal(saved.qty, 42.5);
+  assert.deepEqual(state.tradeProtections, register);
   assert.deepEqual(inquiryReplies(saved), [{ kind: 'acknowledged', answeredAt: now.toISOString(), authorRole: 'admin' }]);
   assert.equal(isPendingInquiry(saved), false);
   assert.equal(saved.revision, 2);
@@ -121,7 +126,9 @@ test('older supply requests stay under logistics and protection messages remain 
   assert.equal(inquiryTopic(supply), 'logistics');
   assert.throws(() => change(staff, {type: 'acknowledge', id: supply.id, revision: 1}));
   assert.throws(() => change(staff, {type: 'reply', kind: 'acknowledged', id: supply.id, revision: 1}));
-  const row = change(partner, {...ask, type: 'protection', id: 'legacy-project', project: 'Дом на Лесной'});
+  const row = change(partner, {...ask, type: 'protection', id: 'legacy-project', project: 'Дом на Лесной', qty: 14});
+  delete row.qty;
+  assert.equal(change(partner, {...ask, type: 'protection', id: row.id}), row);
   row.reply = {kind: 'message', comment: 'Уточним номер корпуса.', readBy: [partner.id]};
   row.revision = 2;
   assert.equal(isPendingInquiry(row), true);

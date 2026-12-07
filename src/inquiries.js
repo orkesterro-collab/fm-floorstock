@@ -48,7 +48,9 @@ export function inquiryFields(values, today = minskDay()) {
 function protectionFields(values) {
   const project = typeof values.project === 'string' ? values.project.trim() : '';
   requireValue(project && project.length <= referenceLimit, 'Укажите название или адрес проекта, до ' + referenceLimit + ' символов.');
-  return { project, comment: commentText(values.comment) };
+  const qty = quantity(values.qty);
+  requireValue(qty != null, 'Укажите количество товара для защиты проекта.');
+  return { project, qty, comment: commentText(values.comment) };
 }
 
 export function replyFields(values, currentMinute = minskMinute()) {

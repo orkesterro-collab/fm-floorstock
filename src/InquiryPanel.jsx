@@ -6,7 +6,7 @@ import { commentLimit } from './order-comments';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Clock, MessageSquare, Shield, X } from 'lucide-react';
 import { area } from './stock-view';
-import { inquiryReplies, inquiryTopic, isPendingInquiry, minskDay, minskMinute, offerExpiryMessage, orderPrice, replyLabels } from './inquiries';
+import { inquiryReplies, inquiryTopic, isPendingInquiry, minskDay, minskMinute, offerExpiryMessage, orderPrice, replyLabels, unreadReplyCount } from './inquiries';
 import './inquiries.css';
 
 const dateLabel = value => value ? value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4) : '';
@@ -34,7 +34,7 @@ function useMinskMinute(asOf) {
 }
 
 function statusLabel(row) {
-  if (row.topic === 'protection') return isPendingInquiry(row) ? 'Ждёт подтверждения' : 'Получение подтверждено';
+  if (row.topic === 'protection') return isPendingInquiry(row) ? 'Ждёт приёма' : 'Получение подтверждено';
   if (row.orderId) return 'Заказ оформлен';
   if (!row.reply) return 'Ждёт ответа';
   return row.reply.kind === 'checking' ? 'В работе' : 'Есть ответ';
@@ -91,24 +91,35 @@ function InquiryReplies({ row, staff, viewerId, onRead, expandLatest }) {
   }).reverse();
 }
 
-export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onReply, onAcknowledge, onConvert, onOrder, onStock, asOf, expandLatest = false }) {
-  const [topic, setTopic] = useState('all');
-  const [filter, setFilter] = useState('all');
+const inquirySections = [['logistics', 'Запросы логисту'], ['protection', 'Защита проектов']];
+
+export function InquiryList({ rows, topic, base, viewer, shops, people, onRead, onReply, onAcknowledge, onConvert, onOrder, onStock, asOf, expandLatest = false }) {
+  const [filters, setFilters] = useState({ logistics: 'all', protection: 'all' });
+  const filter = filters[topic];
+  const staff = viewer.role === 'logist' || viewer.role === 'admin';
+  const viewerId = viewer.id;
   const minute = useMinskMinute(asOf);
-  const topicRows = topic === 'all' ? rows : rows.filter(row => inquiryTopic(row) === topic);
+  const byTopic = { logistics: [], protection: [] };
+  for (const row of rows) byTopic[inquiryTopic(row)]?.push(row);
+  const topicRows = byTopic[topic];
   const pending = topicRows.filter(isPendingInquiry).length;
   const filtered = topicRows.filter(row => filter === 'all' || isPendingInquiry(row) === (filter === 'pending'));
   if (staff) filtered.sort((a, b) => Number(isPendingInquiry(b)) - Number(isPendingInquiry(a)) || a.createdAt.localeCompare(b.createdAt));
   return <section className="inquiries-page" aria-label={staff ? 'Входящие запросы' : 'Запросы партнёра'}>
     <div className="inquiry-controls">
-      <div className="inquiry-topics" role="group" aria-label="Вид запроса">
-        {[['all', 'Все виды'], ['logistics', 'Логисту'], ['protection', 'На защиту']].map(([key, label]) =>
-          <button key={key} type="button" aria-pressed={topic === key} onClick={() => { setTopic(key); setFilter('all'); }}>{label}</button>)}
-      </div>
+      <nav className="inquiry-topics" aria-label="Разделы запросов">
+        {inquirySections.map(([key, label]) => {
+          const unread = byTopic[key].reduce((sum, row) => sum + unreadReplyCount(row, viewer), 0);
+          return <a key={key} href={base + (key === 'protection' ? '/protection' : '')}
+            aria-current={topic === key ? 'page' : undefined}>{label}
+            {unread > 0 && <span className="inquiry-topic-unread" aria-label={'Непрочитанных ответов: ' + unread}>{unread}</span>}
+          </a>;
+        })}
+      </nav>
       {topicRows.length > 0 && <div className="inquiry-filters" role="group" aria-label="Статус запроса">
         {[['all', 'Все статусы', topicRows.length], ['pending', topic === 'protection' ? 'Ожидают' : 'В работе', pending],
-          ['answered', topic === 'protection' ? 'Подтверждены' : 'С ответом', topicRows.length - pending]].map(([key, title, count]) =>
-          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{title} <span>{count}</span></button>)}
+          ['answered', topic === 'protection' ? 'Получены' : 'С ответом', topicRows.length - pending]].map(([key, title, count]) =>
+          <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilters(current => ({ ...current, [topic]: key }))}>{title} <span>{count}</span></button>)}
       </div>}
     </div>
     {filtered.map(row => {
@@ -121,10 +132,12 @@ export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onRe
           <span className="inquiry-status">{statusLabel(row)}</span>
         </div>
         <h2>{protection ? row.project : <ProductName item={row} compactSku />}</h2>
-        {protection && <p className="inquiry-by"><ProductName item={row} compactSku /></p>}
+        {protection && <p className="inquiry-protection-line"><ProductName item={row} compactSku /><strong>{protectionAmount(row)}</strong></p>}
         {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
         {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
-        <RequestDetails row={row} />
+        {protection
+          ? row.comment && <p className="inquiry-text">{row.comment}</p>
+          : <RequestDetails row={row} />}
         {row.reply && <InquiryReplies row={row} staff={staff} viewerId={viewerId} onRead={onRead} expandLatest={expandLatest} />}
         {staff && protection && isPendingInquiry(row) && <button className="inquiry-button" onClick={() => onAcknowledge(row)}><Check size={16} aria-hidden="true" />Подтвердить получение</button>}
         {staff && !protection && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{row.reply ? 'Дополнить ответ' : 'Ответить'}</button>}
@@ -140,16 +153,29 @@ export function InquiryList({ rows, staff, viewerId, shops, people, onRead, onRe
     })}
     {!filtered.length && <div className="empty-state"><MessageSquare size={28} aria-hidden="true" />
       <h3>{topicRows.length ? 'Запросов с таким статусом пока нет' : topic === 'protection' ? 'Запросов на защиту пока нет'
-        : topic === 'logistics' ? 'Запросов по срокам поставки пока нет' : staff ? 'Входящих запросов пока нет' : 'У вас пока нет запросов'}</h3>
-      {!staff && !topicRows.length && onStock && <><p>{topic === 'protection' ? 'В карточке товара выберите «Запрос на защиту» и укажите проект.'
-        : topic === 'logistics' ? 'Чтобы уточнить срок поставки, выберите «Запрос логисту» в карточке товара.'
-        : 'В карточке товара можно уточнить срок поставки или запросить защиту проекта.'}</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
+        : 'Запросов по срокам поставки пока нет'}</h3>
+      {!staff && !topicRows.length && onStock && <><p>{topic === 'protection' ? 'В карточке товара выберите «Запрос на защиту» и укажите проект и количество товара.'
+        : 'Чтобы уточнить срок поставки, выберите «Запрос логисту» в карточке товара.'}</p><button className="inline-link" onClick={onStock}>Открыть остатки</button></>}
     </div>}
   </section>;
 }
 
-function QuantityField({ unit, initial, required = false }) {
-  return <label className="field"><span>Количество, {unit}</span>
+function protectionAmount(row) {
+  if (row.qty != null) return area(row.qty, row.unit);
+  return (row.unit || 'м²') === 'м²' ? 'Метраж не указан' : 'Количество не указано';
+}
+
+function CurrentProtections({ rows }) {
+  return <section className="current-protections" aria-labelledby="current-protections-title">
+    <h3 id="current-protections-title">Действующие защиты по этой позиции</h3>
+    {rows?.length ? <ul>{rows.map((row, index) =>
+      <li key={index}><span>{row.name}</span><strong>{protectionAmount(row)}</strong></li>
+    )}</ul> : <p>{rows ? 'По этой позиции сейчас нет действующих защит.' : 'Сведения о защитах пока недоступны.'}</p>}
+  </section>;
+}
+
+function QuantityField({ unit, initial, required = false, label = 'Количество' }) {
+  return <label className="field"><span>{label}, {unit}</span>
     <input name="qty" inputMode="decimal" type="text" maxLength={20} placeholder="Например, 40" required={required} defaultValue={initial ?? ''} />
   </label>;
 }
@@ -204,7 +230,7 @@ function ReplyForm({ row, minute }) {
   </>;
 }
 
-export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
+export function InquirySheet({ panel, product, protections, onClose, onSubmit, asOf }) {
   const ref = useRef(null), submitting = useRef(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const { mode, item, row } = panel;
@@ -239,10 +265,13 @@ export function InquirySheet({ panel, product, onClose, onSubmit, asOf }) {
       {mode === 'ask' && <><RequestFields unit={unit} today={minute.slice(0, 10)} /><CommentField />
         <p className="form-note">В демо запрос появится у логиста в этом браузере.</p></>}
       {mode === 'protection' && <>
-        <label className="field"><span>Название или адрес проекта</span>
-          <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны», корпус 2" /></label>
+        <div className="inquiry-fields protection-fields">
+          <label className="field"><span>Название или адрес проекта</span>
+            <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны»" /></label>
+          <QuantityField unit={unit} label={unit === 'м²' ? 'Метраж' : 'Количество'} required />
+        </div>
         <CommentField placeholder="Что важно знать о проекте?" />
-        <p className="form-note">В демо запрос виден сотруднику в этом браузере. Подтверждение появится в разделе «Запросы».</p>
+        <CurrentProtections rows={protections} />
       </>}
       {mode === 'reply' && <ReplyForm row={row} minute={minute} />}
       {mode === 'convert' && <><ReplyDetails reply={row.reply} unit={unit} /><OrderReferenceField />
