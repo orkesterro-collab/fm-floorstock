@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CalendarX, X } from 'lucide-react';
+import { CalendarCheck, CalendarX, ChevronRight, Clock, X } from 'lucide-react';
 import { awaitsCancellation, cancelledStatus, missedPickup, missedAlert, readyStatus } from './order-status';
 import { pickingMode, pickingStatusLabel } from './picking';
 import { commentLimit } from './order-comments';
 import ShippingCalendar from './ShippingCalendar';
+import driver from './art/driver.webp';
 import './picking-panel.css';
 
 const formatDate = date => date.split('-').reverse().join('.');
@@ -65,6 +66,7 @@ function PickingForm({ panel, orders, report, onCreate, run, busy, error }) {
 function PickingEntry({ request, orders, onOpen, queue = false, missed = false }) {
   const partial = queue && orders.length < request.orderIds.length;
   return <button className="picking-list-entry" type="button" onClick={() => onOpen({ view: 'detail', id: request.id })}>
+    <ChevronRight className="picking-list-chevron" size={16} aria-hidden="true" />
     <span className="picking-list-title"><strong>{request.warehouse}</strong>
       <span>{request.status === 'accepted' ? 'Вывоз на' : 'Запрошено на'}{' '}
         <time dateTime={request.date}>{formatDate(request.date)}</time></span></span>
@@ -79,12 +81,12 @@ function PickingEntry({ request, orders, onOpen, queue = false, missed = false }
 }
 
 export function DispatchQueue({ queue, day, query, onOpen }) {
-  if (!queue.count) return <div className="empty-state"><h3>{query.trim() ? 'Заявки не найдены' : 'Пока нет заявок в отгрузке'}</h3>
+  if (!queue.count) return <div className="empty-state dispatch-empty"><img src={driver} alt="" /><h3>{query.trim() ? 'Заявки не найдены' : 'Пока нет заявок в отгрузке'}</h3>
     <p>{query.trim() ? 'Проверьте номер заказа, пометку, товар или количество.' : 'Оформить заявку можно в разделе «К отгрузке».'}</p></div>;
   return <div className="dispatch-queue">
-    {[[queue.pending, 'Ждут оператора'], [queue.planned, 'Запланированы']].map(([entries, title]) =>
-      entries.length > 0 && <section key={title} aria-label={title}>
-        <h3>{title} <span>· {entries.length}</span></h3>
+    {[[queue.pending, 'Ждут оператора', Clock], [queue.planned, 'Запланированы', CalendarCheck]].map(([entries, title, Icon]) =>
+      entries.length > 0 && <section key={title} aria-label={title} data-state={entries === queue.pending ? 'pending' : 'planned'}>
+        <h3><Icon size={15} aria-hidden="true" />{title} <span>{entries.length}</span></h3>
         {entries.map(({ request, orders }) => <PickingEntry key={request.id} request={request} orders={orders}
           onOpen={onOpen} queue missed={missedPickup(request, day)} />)}
       </section>)}
@@ -93,7 +95,7 @@ export function DispatchQueue({ queue, day, query, onOpen }) {
 
 function PickingList({ requests, orders, onOpen }) {
   return <div className="sheet-content picking-content">
-    {!requests.length && <p className="picking-empty">Заявок пока нет. Выберите готовые к выдаче заказы одного склада.</p>}
+    {!requests.length && <div className="empty-state dispatch-empty picking-empty"><img src={driver} alt="" /><h3>Заявок пока нет</h3><p>Выберите готовые к выдаче заказы одного склада.</p></div>}
     {requests.map(request => <PickingEntry key={request.id} request={request} onOpen={onOpen}
       orders={request.orderIds.map(id => orders.get(id) || { id })} />)}
   </div>;

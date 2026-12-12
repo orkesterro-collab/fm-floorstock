@@ -322,20 +322,54 @@ test('priority keys reflect the named employee, company and search before the st
  const [payment, shipping] = orderAlerts;
  const all = orderFilterView(company, '', 'Выслан', day);
  assert.equal(all.readyCount, 1);
+ assert.deepEqual(all.stageCounts, {'':3,'Выслан':1,'Принят':1});
  assert.deepEqual(all.alertCounts, {[payment]:1,[shipping]:1,[missedAlert]:0});
  assert.deepEqual(all.rows.map(row => row.id), ['ФС-3']);
  const scoped = orderFilterView(mine, '', shipping, day);
  assert.equal(scoped.readyCount, 0);
- assert.equal(scoped.active, '');
+ assert.equal(scoped.active, shipping);
+ assert.deepEqual(scoped.stageCounts, {'':1,'Выслан':0,'Принят':1});
  assert.deepEqual(scoped.alertCounts, {[payment]:1,[shipping]:0,[missedAlert]:0});
- assert.equal(scoped.rows.length, 1);
+ assert.deepEqual(scoped.rows, []);
  const found = orderFilterView(company, '  ЯСЕНЬ  ', payment, day);
  assert.equal(found.readyCount, 1);
  assert.equal(orderFilterView(company, 'Бук', '', day).readyCount, 0);
  assert.deepEqual(found.alertCounts, {[payment]:0,[shipping]:1,[missedAlert]:0});
- assert.equal(found.active, '');
- assert.deepEqual(found.rows.map(row => row.id), ['ФС-2']);
+ assert.equal(found.active, payment);
+ assert.deepEqual(found.stageCounts, {'':1,'Выслан':0,'Принят':0});
+ assert.deepEqual(found.rows, []);
  assert.deepEqual(orderFilterView([], '', '', day).alertCounts, {[payment]:0,[shipping]:0,[missedAlert]:0});
+});
+
+test('searching for a paid order preserves each urgent filter until explicitly cleared', () => {
+ const day = '2026-12-13';
+ const paid = order({id:'ФС-2412', status:'Готов к выдаче', amount:4260, prepayment:50, paidAmount:2130});
+ const overdue = order({id:'ФС-2411', status:'Готов к выдаче', amount:2400, prepayment:75, paidAmount:1200, shipBy:day});
+ const bookings = new Map([[overdue.id, {status:'accepted', date:'2026-12-12'}]]);
+ const view = (query, selected) => orderFilterView([paid, overdue], query, selected, day, '', bookings);
+ for (const alert of orderAlerts) {
+  const empty = view('2412', alert);
+  assert.equal(empty.active, alert);
+  assert.equal(empty.alertCounts[alert], 0);
+  assert.deepEqual(empty.rows, []);
+  assert.deepEqual(view('', empty.active).rows, [overdue]);
+ }
+ assert.deepEqual(view('2412', '').rows, [paid]);
+});
+
+test('stage totals match the current list, including booked orders but excluding cancelled and shipped orders', () => {
+ const day = '2026-12-13';
+ const rows = ['Выслан','Принят','Готов к выдаче','Готов к выдаче','Отменён','Отгружен'].map((status, index) =>
+  order({id:'ФС-' + index, status, name:'Дуб', saleDate:status === 'Отгружен' ? day : ''}));
+ const bookings = new Map([['ФС-2', {status:'sent', date:day}]]);
+ const view = selected => orderFilterView(rows, 'Дуб', selected, day, '', bookings);
+ const ready = view('Готов к выдаче');
+ assert.deepEqual(ready.stageCounts, {'':4,'Выслан':1,'Принят':1});
+ assert.equal(ready.readyCount, 1);
+ for (const [stage, count] of Object.entries(ready.stageCounts)) {
+  assert.equal(view(stage).rows.length, count);
+ }
+ assert.deepEqual(view('Отгружен').stageCounts, ready.stageCounts);
 });
 
 test('the requested supply date survives checkout, confirmation and subsequent updates independently of shipping deadlines', () => {

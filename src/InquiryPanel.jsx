@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Clock, MessageSquare, Shield, X } from 'lucide-react';
 import { area } from './stock-view';
 import { inquiryReplies, inquiryTopic, isPendingInquiry, minskDay, minskMinute, offerExpiryMessage, orderPrice, replyLabels, unreadReplyCount } from './inquiries';
+import driver from './art/driver.webp';
+import check from './art/check.webp';
 import './inquiries.css';
 
 const dateLabel = value => value ? value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4) : '';
@@ -110,8 +112,9 @@ export function InquiryList({ rows, topic, base, viewer, shops, people, onRead, 
       <nav className="inquiry-topics" aria-label="Разделы запросов">
         {inquirySections.map(([key, label]) => {
           const unread = byTopic[key].reduce((sum, row) => sum + unreadReplyCount(row, viewer), 0);
+          const Icon = key === 'protection' ? Shield : Clock;
           return <a key={key} href={base + (key === 'protection' ? '/protection' : '')}
-            aria-current={topic === key ? 'page' : undefined}>{label}
+            aria-current={topic === key ? 'page' : undefined}><Icon size={14} aria-hidden="true" />{label}
             {unread > 0 && <span className="inquiry-topic-unread" aria-label={'Непрочитанных ответов: ' + unread}>{unread}</span>}
           </a>;
         })}
@@ -126,22 +129,25 @@ export function InquiryList({ rows, topic, base, viewer, shops, people, onRead, 
       const protection = row.topic === 'protection';
       const Icon = protection ? Shield : Clock;
       const expiry = protection ? '' : offerExpiryMessage(row.reply, minute);
+      const phase = row.orderId ? 'ordered' : isPendingInquiry(row) ? (row.reply ? 'checking' : 'waiting') : 'answered';
       return <article className="card inquiry-card" key={row.id}>
-        <div className="inquiry-card-top">
-          <span><Icon size={16} aria-hidden="true" /> {protection ? 'Защита проекта' : 'Сроки поставки'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span>
-          <span className="inquiry-status">{statusLabel(row)}</span>
+        <div className="inquiry-original">
+          <div className="inquiry-card-top">
+            <span><Icon size={16} aria-hidden="true" /> {protection ? 'Защита проекта' : 'Сроки поставки'} № {row.number} · <time dateTime={row.createdAt}>{createdDate.format(new Date(row.createdAt))}</time></span>
+            <span className="inquiry-status" data-phase={phase}>{statusLabel(row)}</span>
+          </div>
+          <h2>{protection ? row.project : <ProductName item={row} compactSku />}</h2>
+          {protection && <p className="inquiry-protection-line"><ProductName item={row} compactSku /><strong>{protectionAmount(row)}</strong></p>}
+          {protection && (row.clientName || row.clientPhoneLast4) && <p className="inquiry-by">
+            Клиент · {[row.clientName, row.clientPhoneLast4 && '•••• ' + row.clientPhoneLast4].filter(Boolean).join(' · ')}
+          </p>}
+          {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
+          {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
+          {protection
+            ? row.comment && <p className="inquiry-text">{row.comment}</p>
+            : <RequestDetails row={row} />}
         </div>
-        <h2>{protection ? row.project : <ProductName item={row} compactSku />}</h2>
-        {protection && <p className="inquiry-protection-line"><ProductName item={row} compactSku /><strong>{protectionAmount(row)}</strong></p>}
-        {protection && (row.clientName || row.clientPhoneLast4) && <p className="inquiry-by">
-          Клиент · {[row.clientName, row.clientPhoneLast4 && '•••• ' + row.clientPhoneLast4].filter(Boolean).join(' · ')}
-        </p>}
-        {row.source !== '1С УТ · Минск' && <p className="inquiry-by">{row.source}</p>}
-        {staff && <p className="inquiry-by">{[shops.find(shop => shop.id === row.shop)?.name, people.find(person => person.id === row.author)?.name || (row.author === 'fs' ? 'Флорсток' : '')].filter(Boolean).join(' · ')}</p>}
-        {protection
-          ? row.comment && <p className="inquiry-text">{row.comment}</p>
-          : <RequestDetails row={row} />}
-        {row.reply && <InquiryReplies row={row} staff={staff} viewerId={viewerId} onRead={onRead} expandLatest={expandLatest} />}
+        {row.reply && <div className="inquiry-thread"><InquiryReplies row={row} staff={staff} viewerId={viewerId} onRead={onRead} expandLatest={expandLatest} /></div>}
         {staff && protection && isPendingInquiry(row) && <button className="inquiry-button" onClick={() => onAcknowledge(row)}><Check size={16} aria-hidden="true" />Подтвердить получение</button>}
         {staff && !protection && !row.orderId && <button className="inquiry-button" onClick={() => onReply(row)}><MessageSquare size={16} />{row.reply ? 'Дополнить ответ' : 'Ответить'}</button>}
         {!staff && !protection && !row.orderId && row.reply?.kind === 'available' && !expiry &&
@@ -154,7 +160,8 @@ export function InquiryList({ rows, topic, base, viewer, shops, people, onRead, 
           : <button className="inquiry-button" onClick={() => onOrder(row)}>Открыть заказ {row.orderId}</button>)}
       </article>;
     })}
-    {!filtered.length && <div className="empty-state"><MessageSquare size={28} aria-hidden="true" />
+    {!filtered.length && <div className="empty-state inquiry-empty">
+      <img src={topic === 'protection' ? check : driver} alt="" />
       <h3>{topicRows.length ? 'Запросов с таким статусом пока нет' : topic === 'protection' ? 'Запросов на защиту пока нет'
         : 'Запросов по срокам поставки пока нет'}</h3>
       {!staff && !topicRows.length && onStock && <><p>{topic === 'protection' ? 'В карточке товара выберите «Запрос на защиту» и укажите проект и количество товара.'
@@ -170,7 +177,7 @@ function protectionAmount(row) {
 
 function CurrentProtections({ rows }) {
   return <section className="current-protections" aria-labelledby="current-protections-title">
-    <h3 id="current-protections-title">Действующие защиты по этой позиции</h3>
+    <h3 id="current-protections-title"><Shield size={14} aria-hidden="true" />Действующие защиты по этой позиции</h3>
     {rows?.length ? <ul>{rows.map((row, index) =>
       <li key={index}><span>{row.name}</span><strong>{protectionAmount(row)}</strong></li>
     )}</ul> : <p>{rows ? 'По этой позиции сейчас нет действующих защит.' : 'Сведения о защитах пока недоступны.'}</p>}
@@ -179,7 +186,7 @@ function CurrentProtections({ rows }) {
 
 function QuantityField({ unit, initial, required = false, label = 'Количество' }) {
   return <label className="field"><span>{label}, {unit}</span>
-    <input name="qty" inputMode="decimal" type="text" maxLength={20} placeholder="Например, 40" required={required} defaultValue={initial ?? ''} />
+    <input name="qty" inputMode="decimal" type="text" maxLength={20} placeholder="40" required={required} defaultValue={initial ?? ''} />
   </label>;
 }
 
@@ -270,15 +277,15 @@ export function InquirySheet({ panel, product, protections, onClose, onSubmit, a
       {mode === 'protection' && <>
         <div className="inquiry-fields protection-fields">
           <label className="field"><span>Название или адрес проекта</span>
-            <input type="text" name="project" required maxLength={referenceLimit} placeholder="Например, ЖК «Сосны»" /></label>
+            <input type="text" name="project" required maxLength={referenceLimit} placeholder="ЖК «Сосны»" /></label>
           <QuantityField unit={unit} label={unit === 'м²' ? 'Метраж' : 'Количество'} required />
         </div>
         <div className="inquiry-fields protection-client-fields">
           <label className="field"><span>Имя клиента</span>
-            <input name="clientName" type="text" maxLength={referenceLimit} autoComplete="off" placeholder="Например, Ирина" required /></label>
+            <input name="clientName" type="text" maxLength={referenceLimit} autoComplete="off" placeholder="Ирина" required /></label>
           <label className="field"><span>Последние 4 цифры телефона</span>
             <input name="clientPhoneLast4" type="text" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4}
-              autoComplete="off" placeholder="Например, 0042" required onPaste={event => {
+              autoComplete="off" placeholder="0042" required onPaste={event => {
                 const pasted = event.clipboardData.getData('text').trim();
                 const digits = pasted.replace(/[^0-9]/g, '');
                 if (/^[+0-9 ().-]+$/.test(pasted) && digits.length > 4) {

@@ -1,6 +1,6 @@
 import ProductTerms from './ProductTerms';
 import ProductName from './ProductName';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, Pencil, Trash2, Truck, X } from 'lucide-react';
 import { stockForDisplay } from './stock-view';
 import { packQuantity, fromSaleUnits, fulfillment } from './pack-quantity';
@@ -122,9 +122,9 @@ export function useOrderDraft(userId, shopId) {
     saveComment: orderComment => change(current => ({ ...current, orderComment })) };
 }
 
-function Counter({ label, value, onValue, onStep, canSubtract, disabled = false, modeControl }) {
+function Counter({ label, value, onValue, onStep, canSubtract, disabled = false }) {
   return <div className="pack-counter">
-    <div className="counter-heading">{modeControl}<span>{label}</span></div>
+    <div className="counter-heading">{label}</div>
       <input disabled={disabled} aria-label={label} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={8}
         placeholder="0" value={value || ''} onChange={event => {
           if (/^\d*$/.test(event.target.value)) onValue(Number(event.target.value));
@@ -134,7 +134,8 @@ function Counter({ label, value, onValue, onStep, canSubtract, disabled = false,
   </div>;
 }
 
-function QuantityForm({ item, original, draft, save, onSaved }) {
+export function QuantityForm({ item, original, draft, save, onSaved, inline = false }) {
+  const errorId = useId();
   const previous = draft.find(row => sameProduct(row, item));
   const initialWarehouse = original?.warehouse || previous?.warehouse;
   const warehouses = item.warehouses;
@@ -165,20 +166,13 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
   const {stockQty, factoryQty} = fulfillment(qty, available, pack);
   const perPack = pack?.split ? pack.boards : 1;
 
-  function setUnits(value, manual = true) {
+  function setUnits(value) {
     if (!Number.isSafeInteger(value) || value < 0) return;
-    if (manual) intendedQty.current = fromSaleUnits(value, pack).qty;
+    intendedQty.current = fromSaleUnits(value, pack).qty;
     setManualUnits(value);
-    setAmount(String(fromSaleUnits(value, pack).qty).replace('.', ','));
+    setAmount(String(intendedQty.current).replace('.', ','));
     setError('');
   }
-
-  // Wait for a pause so typing “60” does not convert the first “6” mid-entry.
-  useEffect(() => {
-    if (!counts || !validArea || manualUnits != null || amount.endsWith(',') || amount.endsWith('.')) return;
-    const timer = setTimeout(() => setUnits(counts.units, false), 500);
-    return () => clearTimeout(timer);
-  }, [amount, manualUnits, counts?.units, validArea, pack]);
 
   function changeMode(checked) {
     const nextPack = {...item.pack, split: !checked};
@@ -206,7 +200,7 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     setSaving(true);
     try {
       const result = await save({ sku: item.sku, source: item.source, displaySku: item.displaySku, name: item.name, qty, stockQty, factoryQty, warehouse, unit, packLabel, pieceLabel, ...(counts && {packs: counts.packs, boards: counts.boards, splitPacks: pack.split}) }, original);
-      if (result !== null) onSaved();
+      if (result !== null) onSaved?.();
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -214,11 +208,11 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     }
   }
 
-  return <form className="sheet-content draft-content" onSubmit={submit}>
-    <div className="draft-product-heading">
+  return <form className={inline ? 'draft-content draft-inline' : 'sheet-content draft-content'} onSubmit={submit}>
+    {!inline && <div className="draft-product-heading">
       <h3><ProductName item={item} compactSku /></h3>
       <ProductTerms item={item} legend />
-    </div>
+    </div>}
     <label className="field"><span>Склад</span>
       <span className="select-wrap"><select value={warehouse} onChange={event => selectWarehouse(event.target.value)}>
         {warehouses.map(entry => <option key={entry.name} value={entry.name} disabled={Boolean(original && entry.name !== original.warehouse && draft.some(line => sameProduct(line, item) && line.warehouse === entry.name))}>{entry.name} · доступно {number(entry.qty)} {unit}</option>)}
@@ -226,14 +220,13 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
     </label>
     <label className="field"><span>Количество, {unit}</span>
       <input type="text" inputMode="decimal" autoComplete="off" maxLength={16} required placeholder="0" value={amount}
-        onBlur={() => { if (counts && validArea) setUnits(counts.units, false); }}
-        onChange={event => { intendedQty.current = Number(event.target.value.replace(',', '.')) || 0; setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-describedby={error ? 'draft-amount-error' : undefined} />
+        onChange={event => { intendedQty.current = Number(event.target.value.replace(',', '.')) || 0; setManualUnits(null); setAmount(event.target.value); setError(''); }} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
     </label>
     {pack && <>
+      {item.pack.split && <label className="pack-mode"><input type="checkbox" checked={wholeOnly}
+        onChange={event => changeMode(event.target.checked)} />Кратно упаковкам</label>}
       <div className="pack-counters">
         {item.pack.split && <Counter label={pieceLabel} value={counts.boards} disabled={wholeOnly} canSubtract={counts.units > 0}
-          modeControl={<label className="pack-mode"><input type="checkbox" checked={wholeOnly}
-            onChange={event => changeMode(event.target.checked)} />Кратно упаковкам</label>}
           onValue={value => setUnits(counts.packs * perPack + value)}
           onStep={step => setUnits(counts.units + step)} />}
         <Counter label={packLabel} value={counts.packs} canSubtract={counts.packs > 0}
@@ -241,15 +234,19 @@ function QuantityForm({ item, original, draft, save, onSaved }) {
           onStep={step => setUnits(counts.units + step * perPack)} />
       </div>
       <p className="draft-note">{pack.demo && 'Пример · '}1 {packLabel} = {number(pack.area)} {unit}{pack.split && ` · 1 ${pieceLabel} = ${number(pack.area / pack.boards)} ${unit}`}.</p>
+      {validArea && <output className="draft-rounded">
+        <span>{counts.packs} {packLabel}{counts.boards ? ` + ${counts.boards} ${pieceLabel}` : ''}</span>
+        <strong>{number(qty)} {unit}</strong>
+      </output>}
     </>}
     {factoryQty > 0 && <section className="draft-supply" role="status">
       <strong>Поставка с завода</strong>
-      <p>На выбранном складе {number(available)} {unit}. В заказе {number(qty)} {unit}.</p>
       <p>{stockQty > 0 ? `Со склада — ${number(stockQty)} ${unit}. С завода — ${number(factoryQty)} ${unit}.` : 'Весь объём — с завода.'}</p>
     </section>}
-    {error && <p id="draft-amount-error" className="form-error" role="alert">{error}</p>}
+    {error && <p id={errorId} className="form-error" role="alert">{error}</p>}
     <button className="primary-button" disabled={saving} type="submit">
-      {existing || original ? 'Сохранить' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' ' + unit : ''}
+      <Truck size={16} aria-hidden="true" />
+      {existing || original ? 'Сохранить' : inline ? 'В заказ' : 'Добавить'} {qty > 0 && Number.isFinite(qty) ? number(qty) + ' ' + unit : ''}
     </button>
   </form>;
 }
@@ -267,15 +264,18 @@ function DraftTable({ draft, stock, onEdit, onDelete }) {
       const available = product?.warehouses.find(entry => entry.name === row.warehouse)?.qty || 0;
       return <tbody key={lineId(row)}>
         <tr><th colSpan={4} scope="rowgroup"><div className="draft-table-heading">
-          <span><ProductName item={product || row} compactSku /></span>
+          <span><ProductName item={product || row} compactSku />
+            <small className="draft-table-source">{row.warehouse}</small>
+          </span>
           {product && <button className="square-button" onClick={() => onEdit(row)} aria-label={'Изменить ' + row.name}><Pencil size={16}/></button>}
           <button className="square-button" onClick={() => onDelete(row)} aria-label={'Удалить ' + row.name}><Trash2 size={16}/></button>
         </div></th></tr>
         <tr><td>{number(row.qty)} {unit}{row.packs != null && <small>{row.packs} {row.packLabel || 'уп.'}{row.boards > 0 && ` + ${row.boards} ${row.pieceLabel || 'шт.'}`}</small>}</td>
           <td><strong>{priceText(price)}</strong>{product?.promo != null && <small className="draft-promo">Акция {base != null && <del>{priceText(base)}</del>}</small>}</td>
           <td>{priceText(product?.retail)}</td><td><strong>{priceText(cents == null ? null : cents / 100)}</strong></td></tr>
-        <tr><td colSpan={4} className="draft-table-source">{row.warehouse}{row.factoryQty > 0 && ` · со склада ${number(row.stockQty || 0)} ${unit} · с завода ${number(row.factoryQty)} ${unit}`}
-          {!row.factoryQty && available < row.qty && ` · сейчас доступно ${number(available)} ${unit}`}</td></tr>
+        {(row.factoryQty > 0 || available < row.qty) && <tr><td colSpan={4} className="draft-table-source">
+          {row.factoryQty > 0 ? `Со склада ${number(row.stockQty || 0)} ${unit} · с завода ${number(row.factoryQty)} ${unit}`
+            : `Сейчас доступно ${number(available)} ${unit}`}</td></tr>}
       </tbody>;
     })}
     <tfoot><tr><th colSpan={3}>Итого, BYN</th><td>{priceText(total)}</td></tr>
@@ -330,7 +330,7 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
     finally { sendingRef.current = false; setSending(false); }
   }
   function close() { if (!sendingRef.current) onClose(); }
-  return <dialog className="bottom-sheet" ref={ref} aria-labelledby="order-draft-heading"
+  return <dialog className="bottom-sheet draft-sheet" ref={ref} aria-labelledby="order-draft-heading"
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target === ref.current && event.clientY < ref.current.getBoundingClientRect().top) close(); }}>
     <div className="sheet-grip" aria-hidden="true" />
@@ -341,20 +341,25 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
       ? <QuantityForm key={lineId(chosen)} item={item} original={edit} draft={draft} save={save} onSaved={() => edit ? setEdit(null) : onClose()} />
       : <p className="sheet-content">Этой позиции больше нет в остатках.</p>)}
     {!chosen && <div className="sheet-content draft-content">
-      {draft.length === 0 && <div className="draft-empty"><span className="paper-driver" aria-hidden="true" /><p>Заказ пока пуст</p><small>Выберите покрытие и нажмите «В заказ».</small>
+      {draft.length === 0 && <div className="draft-empty"><span className="paper-driver" aria-hidden="true" /><p>Заказ пока пуст</p><small>Нажмите «+» рядом с нужным покрытием.</small>
         {examples.length === 4 && <button type="button" className="inline-link" onClick={async () => {
           try { await loadExample(examples); setError(''); } catch (failure) { setError(failure.message); }
         }}>Добавить пример на 4 позиции</button>}</div>}
       {draft.length > 0 && <fieldset className="draft-checkout" disabled={sending}>
-        <OrderReferenceField {...referenceInput} />
-        <OrderNeededDateField value={dateInput.value} onInput={dateInput.onChange}
-          onBlur={event => { if (event.target.value !== dateInput.value) dateInput.onChange(event); }} />
+        <div className="draft-reference">
+          <OrderReferenceField {...referenceInput} placeholder="Например, 341" />
+          <OrderNeededDateField value={dateInput.value} onInput={dateInput.onChange}
+            onBlur={event => { if (event.target.value !== dateInput.value) dateInput.onChange(event); }} />
+        </div>
         <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />
         <OrderCommentField {...commentInput} />
-        <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
+        <div className="draft-actions">
+          <button className="secondary-button" type="button" onClick={close}>Продолжить подбор</button>
+          <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
+        </div>
       </fieldset>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button className={draft.length ? 'secondary-button' : 'primary-button'} disabled={sending} type="button" onClick={close}>Продолжить подбор</button>
+      {!draft.length && <button className="primary-button" type="button" onClick={close}>Продолжить подбор</button>}
     </div>}
   </dialog>;
 }

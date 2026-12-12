@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react';
+import { CalendarClock, CreditCard, Factory, Info, PackageCheck, Percent, ReceiptText, Timer, Warehouse } from 'lucide-react';
 import { money } from './model';
 import { metres } from './stock-view';
 import './partner-conditions.css';
@@ -78,7 +78,7 @@ function conditionRows(conditions) {
   const deferralPeriod = days(deferral?.days);
   return [
     {
-      id: 'reserve', title: 'Резерв без оплаты', value: days(terms.reserveDays),
+      id: 'reserve', icon: Timer, title: 'Резерв без оплаты', value: days(terms.reserveDays),
       detail: <>
         <dl><Term label="Срок резерва">{days(terms.reserveDays)}</Term></dl>
         <p>Срок брони складского товара считается в календарных днях.</p>
@@ -86,7 +86,7 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'payment', title: 'Предоплата', value: prepayment(terms),
+      id: 'payment', icon: CreditCard, title: 'Предоплата', value: prepayment(terms),
       detail: <>
         <dl><Term label="Предоплата">{prepayment(terms)}</Term></dl>
         {terms.prepaymentMode === 'product' && <p>Процент предоплаты указан в карточке каждого товара.</p>}
@@ -95,7 +95,7 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'payment-deferral', title: 'Отсрочка оплаты',
+      id: 'payment-deferral', icon: CalendarClock, title: 'Отсрочка оплаты',
       value: byn(deferral?.total), note: deferralPeriod && `на ${deferralPeriod}`,
       detail: <>
         <dl>
@@ -109,14 +109,14 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'stock-limit', title: 'Лимит брони со склада', ...balanceSummary(terms.stockLimit),
+      id: 'stock-limit', icon: Warehouse, title: 'Лимит брони со склада', ...balanceSummary(terms.stockLimit),
       detail: <>
         <dl><AvailableLimit limit={terms.stockLimit} /></dl>
         <p>Доступная сумма показывает, на сколько ещё можно забронировать складской товар без оплаты. {sharedLimit}</p>
       </>,
     },
     {
-      id: 'factory-limit', title: 'Заказ с завода', ...balanceSummary(terms.factoryLimit),
+      id: 'factory-limit', icon: Factory, title: 'Заказ с завода', ...balanceSummary(terms.factoryLimit),
       detail: <>
         <dl><AvailableLimit limit={terms.factoryLimit} factory /></dl>
         <p>Доступная сумма показывает, на сколько ещё можно разместить заказ на заводе без предоплаты. {sharedLimit}</p>
@@ -124,7 +124,7 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'storage', title: 'Бесплатное хранение', value: days(terms.storageDays),
+      id: 'storage', icon: PackageCheck, title: 'Бесплатное хранение', value: days(terms.storageDays),
       detail: <>
         <dl><Term label="Срок хранения">{days(terms.storageDays)}</Term></dl>
         <p>Срок бесплатного хранения считается в календарных днях.</p>
@@ -132,7 +132,7 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'storage-rate', title: 'Тариф хранения', value: byn(terms.storageWeekRate),
+      id: 'storage-rate', icon: ReceiptText, title: 'Тариф хранения', value: byn(terms.storageWeekRate),
       note: rateBasis ? `за ${rateBasis} в неделю` : terms.storageWeekRate != null ? 'в неделю' : null,
       detail: <>
         <dl><WeeklyRate terms={terms} /></dl>
@@ -141,7 +141,7 @@ function conditionRows(conditions) {
       </>,
     },
     {
-      id: 'promotion', title: 'Акционные товары',
+      id: 'promotion', icon: Percent, title: 'Акционные товары',
       value: promoAdvance || (promoDays && `Оплата за ${promoDays}`) || (hasPromotion(promo) ? 'Особые условия' : null),
       note: promoAdvance && (promoDays ? `на оплату ${promoDays}` : 'предоплата'),
       detail: <PromotionTerms terms={promo} />,
@@ -156,9 +156,11 @@ export default function PartnerConditions({ conditions, onOpenCondition }) {
       {conditions?.isDemo && <span>Пример условий</span>}
     </header>
     <table aria-labelledby="partner-summary-title"><tbody>
-      {conditionRows(conditions).map(({ id, title, value, note }) => <tr key={id}>
+      {conditionRows(conditions).map(({ id, title, value, note, icon: Icon }) => <tr key={id}>
         <th scope="row"><button type="button" className="partner-term-button" aria-haspopup="dialog"
-          aria-describedby={`value-${id}`} onClick={() => onOpenCondition({ id, title })}>{title}</button></th>
+          aria-describedby={`value-${id}`} onClick={() => onOpenCondition({ id, title })}>
+            <Icon size={15} aria-hidden="true" />{title}
+          </button></th>
         <td id={`value-${id}`}>{value ?? unknown}{note && <small>{note}</small>}</td>
         <td className="partner-summary-info" aria-hidden="true"><Info size={16} /></td>
       </tr>)}
@@ -174,6 +176,6 @@ export function PartnerConditionsDetails({ conditions, termId }) {
   }
   return <article className="partner-terms-document">
     {conditions?.isDemo && <p className="partner-terms-meta">Пример условий</p>}
-    {rows.map(row => <section key={row.id}><h2>{row.title}</h2>{row.detail}</section>)}
+    {rows.map(row => <section key={row.id}><h2><row.icon size={16} aria-hidden="true" />{row.title}</h2>{row.detail}</section>)}
   </article>;
 }

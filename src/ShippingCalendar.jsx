@@ -26,6 +26,8 @@ export default function ShippingCalendar({ warehouse, date, onChange, now = new 
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(first, i));
   const loads = report?.warehouse === warehouse ? report.days : null;
   const selected = loads?.[date];
+  // Compare volumes within the visible week, without assuming warehouse capacity.
+  const peak = Math.max(1, ...days.map(day => loads?.[day]?.outgoing).filter(knownCount));
   const mode = pickingMode(date, now);
 
   function moveWeek(step) {
@@ -75,19 +77,27 @@ export default function ShippingCalendar({ warehouse, date, onChange, now = new 
           : 'нет данных о загрузке';
         return <button type="button" key={day} className={load?.high ? 'shipping-day busy' : 'shipping-day'}
           aria-label={label + ', ' + loadLabel + (load?.high ? ', высокая загрузка' : '')} aria-pressed={day === date}
+          aria-current={day === today ? 'date' : undefined}
           title={day === today ? 'Сегодня' : label} onClick={() => onChange(day)}>
           <span className="shipping-day-label">{weekDay.format(dateObject)}</span>
           <strong>{Number(day.slice(8))}</strong>
           <span className="shipping-day-count">{reportCount(load?.incoming, '+')}</span>
           <span className="shipping-day-count">{reportCount(load?.outgoing, '−')}</span>
+          <span className="shipping-volume" aria-hidden="true" title="Отгрузки относительно максимума за неделю">
+            {knownCount(load?.outgoing) && <i style={{ width: (100 * load.outgoing / peak) + '%' }} />}
+          </span>
         </button>;
       })}
     </div>
-    <p className="shipping-calendar-key"><span><b>+</b> Машины на приёмку</span><span><b>−</b> Отгрузки</span></p>
-    {days.some(day => loads?.[day]?.high) && <p className="shipping-load-key"><i aria-hidden="true" /> Высокая загрузка</p>}
-    {report?.isDemo && <small className="shipping-calendar-source">Пример загрузки склада</small>}
+    <div className="shipping-legend">
+      <p className="shipping-calendar-key"><span><b>+</b> Машины на приёмку</span><span><b>−</b> Отгрузки</span></p>
+      {days.some(day => loads?.[day]?.high) && <p className="shipping-load-key"><i aria-hidden="true" /> Высокая загрузка</p>}
+      {report?.isDemo && <small className="shipping-calendar-source">Пример загрузки склада</small>}
+    </div>
     {validDate(date) && <div className="shipping-date-summary" aria-live="polite">
-      <strong>{fullDate.format(calendarDate(date))}</strong>
+      <div className="shipping-summary-day"><strong>{fullDate.format(calendarDate(date))}</strong>
+        {mode && <span data-mode={mode}>{mode === 'urgent' ? 'Срочная' : 'Плановая'}</span>}
+      </div>
       <p>{knownCount(selected?.incoming) || knownCount(selected?.outgoing)
         ? `Машин на приёмку — ${reportCount(selected?.incoming)}. Отгрузок — ${reportCount(selected?.outgoing)}.`
         : 'Данных о загрузке склада пока нет.'}</p>

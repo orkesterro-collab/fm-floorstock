@@ -129,10 +129,17 @@ export default function ManagerSales({ database, user, day }) {
     <label className="sales-shop"><span>Магазин</span><select aria-label="Магазин в статистике" value={shopId} onChange={e => setShop(e.target.value)}>
       <option value="">Весь бренд · все магазины</option>{ledger.shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select><ChevronDown size={16} /></label>
     <RangeControl month={month} yearView={yearView} minMonth={minMonth} maxMonth={maxMonth} onMonth={setPeriod} onMode={setYearView} />
-    <div className="sales-metrics"><div><span><Send size={16} />Заказано</span><strong>{areaText(report.total.orderedM2)}</strong><small>{countText(report.total.orderCount,'order')}</small></div>
-      <div><span><Truck size={17} />Отгружено</span><strong>{areaText(report.total.shippedM2)}</strong><small>{countText(report.total.shipmentCount,'shipment')}</small></div></div>
-    <Plan report={report} /><Issues key={shopId} rows={report.issues} shops={shops} day={day} />
-    {!shopId && <ShopTable report={report} select={setShop} />}
-    <PeriodFlow key={viewKey} buckets={report.buckets} yearView={yearView} day={day} shops={shops} onMonth={value => {setPeriod(value);setYearView(false);}} />
+    <div className="sales-summary">
+      <div className="sales-metrics">
+        <div><span><Send size={16} />Заказано</span><strong>{areaText(report.total.orderedM2)}</strong><small>{countText(report.total.orderCount,'order')}</small></div>
+        <div><span><Truck size={17} />Отгружено</span><strong>{areaText(report.total.shippedM2)}</strong><small>{countText(report.total.shipmentCount,'shipment')}</small></div>
+      </div>
+      <Plan report={report} />
+      <Issues key={shopId} rows={report.issues} shops={shops} day={day} />
+    </div>
+    <div className="sales-breakdown">
+      {!shopId && <ShopTable report={report} select={setShop} />}
+      <PeriodFlow key={viewKey} buckets={report.buckets} yearView={yearView} day={day} shops={shops} onMonth={value => {setPeriod(value);setYearView(false);}} />
+    </div>
   </div>;
 }

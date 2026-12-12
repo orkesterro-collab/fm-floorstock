@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlarmClock, Ban, CalendarX, ClipboardCheck, Clock3, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Search, SlidersHorizontal, User, Pin, Warehouse, X, AlarmClock, Ban, CalendarX, ClipboardCheck, Clock3, CreditCard, List, PackageCheck, Send, Truck } from 'lucide-react';
 import { cancellationFilter, cancelledStatus, dispatchFilter, missedAlert, openStages, orderAlerts, paymentAlert, readyStatus, sentStatus, shippedStatus, shippingAlert } from './order-status';
 
 const symbols = {
@@ -28,7 +28,7 @@ export function OrderSymbol({ status, size = 16 }) {
 export function OrderLegend() {
   return <ul className="sheet-content stock-legend order-legend">
     {['', ...openStages, dispatchFilter, ...orderAlerts, cancellationFilter, cancelledStatus, shippedStatus].map(status => <li key={status}>
-      <span className={orderAlerts.includes(status) ? 'legend-symbol urgent' : 'legend-symbol'}><OrderSymbol status={status} size={23} /></span>
+      <span data-status={status} className={orderAlerts.includes(status) ? 'legend-symbol urgent' : 'legend-symbol'}><OrderSymbol status={status} size={23} /></span>
       <div><strong>{filterLabel(status)}</strong><span>{symbols[status][1]}</span></div>
     </li>)}
   </ul>;
@@ -49,60 +49,76 @@ export function useOrderScope(user) {
   return [mine, setMine];
 }
 
-export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, onMineChange }) {
+export function OrderSearch({ archive, value, onChange, onlyMine, onMineChange, extra, onExtra }) {
+  const input = useRef(null);
+  useEffect(() => {
+    function shortcut(event) {
+      if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input,textarea,select,[contenteditable]') || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      input.current?.focus();
+    }
+    document.addEventListener('keydown', shortcut);
+    return () => document.removeEventListener('keydown', shortcut);
+  }, []);
+  return <div className="fm-search">
+    <label><Search size={16} /><input ref={input} aria-label={archive ? 'Поиск в архиве отгрузок' : 'Поиск по текущим заказам'}
+      placeholder={archive ? 'Поиск в архиве' : 'Номер, объект, товар, м²'} value={value} onChange={event => onChange(event.target.value)} />
+      {value ? <button type="button" aria-label="Очистить поиск" onClick={() => { onChange(''); input.current?.focus(); }}><X size={16} /></button> : <kbd>/</kbd>}
+    </label>
+    {onMineChange && <button className="fm-chip fm-mine" role="checkbox" aria-checked={onlyMine}
+      aria-label="Только мои" onClick={() => onMineChange(!onlyMine)}><User size={14} />Мои</button>}
+    {onExtra && <button className="fm-chip fm-more" aria-expanded={extra} aria-label="Фильтры и архив"
+      onClick={onExtra}><SlidersHorizontal size={16} /></button>}
+  </div>;
+}
+
+export default function OrderFilters({ view, dispatchCount, onSelect, onlyMine, onMineChange, tools, archiveLink }) {
   const toggle = value => onSelect(view.active === value ? '' : value);
-  const alerts = orderAlerts.filter(label => label === missedAlert || view.alertCounts[label] > 0);
-  const showCancelled = view.cancelledCount > 0 || view.active === cancelledStatus;
-  const showPending = view.cancellationCount > 0 || view.active === cancellationFilter;
-  const scope = onlyMine ? 'Мои заказы' : 'Заказы компании';
-  const heading = view.archiveYear ? 'Отгружено за ' + view.archiveYear + ' год'
-    : view.active === dispatchFilter ? 'Заявки в отгрузке' : view.active ? filterLabel(view.active) : scope;
-  return <div className="order-keys" role="group" aria-label="Фильтры заказов">
-    {!view.archiveYear && <>
-      <div className="order-key-bank" role="group" aria-label="Этапы заказов и отгрузка">
-        {['', ...openStages, dispatchFilter].map(status => {
-          const count = status === readyStatus ? view.readyCount : status === dispatchFilter ? dispatchCount : undefined;
-          const title = filterLabel(status);
-          return <button key={status} type="button" title={title} aria-pressed={view.active === status}
-            aria-label={count === undefined ? title : title + ' · ' + count}
-            className={'order-key' + (status === readyStatus ? ' ready-key' : status === dispatchFilter ? ' dispatch-key' : '')}
-            onClick={() => toggle(status)}>
-            {count === undefined ? <><OrderSymbol status={status} size={22} />
-              <span className="desktop-label">{title}</span></> : <>
-              <span className="order-key-total"><OrderSymbol status={status} size={23} /><b>{count}</b></span>
-              <span className="order-key-label">{title}</span>
-            </>}
-          </button>;
-        })}
-      </div>
-      <div className={'order-urgent-bank' + (showCancelled && alerts.length > 1 ? ' compact-filters' : '')}
-        role="group" aria-label="Дополнительные фильтры заказов">
-        {showCancelled && <button type="button" className="urgent-key cancelled-key"
-          aria-label={filterLabel(cancelledStatus) + ' · ' + view.cancelledCount} aria-pressed={view.active === cancelledStatus}
-          onClick={() => toggle(cancelledStatus)}>
-          <OrderSymbol status={cancelledStatus} size={15} /><span>{filterLabel(cancelledStatus)}</span><b>{view.cancelledCount}</b>
-        </button>}
-        {alerts.map(status => {
-          const count = view.alertCounts[status];
-          return <button key={status} type="button" className={status === missedAlert ? 'urgent-key missed-key' : 'urgent-key'} title={status}
-            aria-label={shortAlerts[status] + ' · ' + count} aria-pressed={view.active === status}
-            disabled={count === 0} onClick={() => toggle(status)}>
-            <OrderSymbol status={status} size={15} /><span>{shortAlerts[status]}</span><b>{count}</b>
-          </button>;
-        })}
-      </div>
-      {showPending && <div className="cancel-filters" role="group" aria-label="Отмена заказов">
-        <button type="button" className="cancel-filter"
-          aria-pressed={view.active === cancellationFilter} onClick={() => toggle(cancellationFilter)}>
-          <OrderSymbol status={cancellationFilter} />{filterLabel(cancellationFilter)} <b>{view.cancellationCount}</b>
+  const alerts = [...orderAlerts];
+  if (view.cancellationCount || view.active === cancellationFilter) alerts.push(cancellationFilter);
+  if (view.cancelledCount || view.active === cancelledStatus) alerts.push(cancelledStatus);
+  const alertCounts = { ...view.alertCounts, [cancellationFilter]: view.cancellationCount, [cancelledStatus]: view.cancelledCount };
+  const stageCounts = {...view.stageCounts, [readyStatus]: view.readyCount, [dispatchFilter]: dispatchCount};
+  const scope = onMineChange && <label className="fm-scope">Только мои
+    <input type="checkbox" checked={onlyMine} onChange={e => onMineChange(e.target.checked)} />
+  </label>;
+  if (view.archiveYear) return <div className="fm-archive-head">{archiveLink}
+    <span role="status">Отгружено за {view.archiveYear} год · {view.rows.length}</span>{scope}</div>;
+  return <div className="fm-filters" role="group" aria-label="Фильтры заказов">
+    <div className="fm-stages" role="group" aria-label="Этапы заказов и отгрузка">
+      {['', ...openStages, dispatchFilter].map(status => {
+        const title = status === readyStatus ? 'К отгрузке' : status || 'Все';
+        return <button key={status} type="button" title={filterLabel(status)} aria-pressed={view.active === status}
+          aria-label={title + ' · ' + stageCounts[status]} onClick={() => toggle(status)}>
+          {title}<span><OrderSymbol status={status} size={14} /><b>{stageCounts[status]}</b></span>
+        </button>;
+      })}
+      {scope}
+    </div>
+    <div className="fm-alerts" role="group" aria-label="Дополнительные фильтры заказов">
+      {alerts.map(status => {
+        const count = alertCounts[status];
+        const title = shortAlerts[status] || filterLabel(status);
+        return <button key={status} type="button" className="fm-chip" title={status}
+          aria-label={title + ' · ' + count} aria-pressed={view.active === status}
+          disabled={!count && view.active !== status} onClick={() => toggle(status)}>
+          <OrderSymbol status={status} size={14} />{title}<b data-status={status}>{count}</b>
+        </button>;
+      })}
+    </div>
+    <div className="fm-order-tools" data-open={tools.open}>
+      {view.active !== dispatchFilter && <>
+        <button className="fm-chip" type="button" aria-pressed={tools.pinned} onClick={tools.togglePins} disabled={!tools.count && !tools.pinned}>
+          <Pin size={13} />Закреплённые {tools.count}
         </button>
-      </div>}
-    </>}
-    <div className="order-list-scope">
-      <span role="status" aria-atomic="true">{heading}{' · '}{view.active === dispatchFilter ? dispatchCount : view.rows.length}</span>
-      {onMineChange && <label className="order-mine"><span>Только мои</span>
-        <input type="checkbox" checked={onlyMine} onChange={event => onMineChange(event.target.checked)} />
-      </label>}
+        <label className="fm-chip"><Warehouse size={14} />
+          <select aria-label="Склад заказов" value={tools.warehouse} onChange={e => tools.pickWarehouse(e.target.value)}>
+            <option value="">Все склады</option>
+            {tools.names.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      </>}
+      {archiveLink}
     </div>
   </div>;
 }

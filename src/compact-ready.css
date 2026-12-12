@@ -1,0 +1,109 @@
+.ready-orders .ready-requests-bar {
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-height: 29px;
+  padding-inline: 7px;
+  background: white;
+}
+.ready-orders .ready-warehouse + .ready-warehouse { margin-top: 7px; }
+.ready-orders .ready-warehouse h3 {
+  margin: 0;
+  gap: 6px;
+  min-height: 29px;
+  font-size: 13px;
+  font-weight: 660;
+  color: #20201f;
+}
+.ready-orders .ready-other-warehouse {
+  margin: 0;
+  font-size: 12px;
+  color: #716c65;
+}
+.ready-orders .ready-requests-link {
+  margin-left: auto;
+  min-height: 29px;
+  padding: 0;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.ready-orders .ready-requests-link:hover { text-decoration: underline; }
+.ready-orders .ready-order-controls {
+  flex: 0 0 29px;
+  flex-direction: column;
+  gap: 0;
+  width: 29px;
+  align-items: center;
+  justify-content: center;
+}
+.ready-orders .ready-checkbox { width: 29px; min-height: 30px; }
+.ready-orders .ready-checkbox input { width: 15px; height: 15px; accent-color: #191918; }
+.ready-orders .ready-checkbox:has(:disabled) { opacity: .48; }
+.ready-orders .picking-refused-link {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  min-height: 24px;
+  padding: 0;
+  color: #ad3730;
+  background: #ffede9;
+}
+.ready-orders.has-picking-selection { padding-bottom: 60px; }
+.ready-orders.has-picking-selection:has(.ready-hidden) { padding-bottom: 97px; }
+.ready-orders .ready-dispatch-bar {
+  z-index: 5;
+  bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  width: min(100%, 580px);
+  padding: 6px 8px;
+  border: 1px solid #e9e6e0;
+  border-radius: 11px 11px 0 0;
+  box-shadow: 0 -3px 12px #231f1810;
+  background: white;
+}
+.ready-actions, .ready-hidden { display: flex; gap: 6px; align-items: center; }
+.ready-hidden {
+  padding-bottom: 6px;
+  overflow-x: auto;
+  color: #625f59;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ready-hidden button, .ready-actions .ready-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  padding: 0 9px;
+  border: 1px solid #e9e6e0;
+  border-radius: 7px;
+  background: white;
+  color: #262522;
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 29px;
+}
+.ready-hidden button:hover, .ready-actions .ready-clear:hover { background: #f7f5f1; }
+.ready-actions .ready-clear, .ready-dispatch-bar .ready-actions .primary-button { min-height: 39px; }
+.ready-dispatch-bar .ready-actions .primary-button {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #171715;
+  box-shadow: none;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ready-dispatch-bar .ready-actions .primary-button:hover { background: #333330; }
+@media (min-width: 960px) {
+  .ready-orders .ready-dispatch-bar {
+    inset-inline-start: var(--rail, 186px);
+    bottom: 12px;
+    border-radius: 11px;
+    box-shadow: 0 3px 16px #231f181a;
+  }
+  .ready-actions .ready-clear, .ready-dispatch-bar .ready-actions .primary-button { min-height: 34px; }
+}

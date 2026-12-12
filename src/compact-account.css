@@ -1,0 +1,325 @@
+/* Account and store dashboard */
+.app-frame {
+  --account-gap: 8px;
+  --account-pad: 11px;
+  --account-type: .8125rem;
+  --account-hint: .7125rem;
+  --account-line: 34px;
+}
+.app-frame[data-density="roomy"] {
+  --account-gap: 13px;
+  --account-pad: 15px;
+  --account-type: .9rem;
+  --account-hint: .8rem;
+  --account-line: 43px;
+}
+
+.main-content:is([data-page="Команда"], [data-page="Планы продаж"], [data-page="Баллы"], [data-page="Условия партнёра"]) > .inline-link {
+  min-height: 30px;
+  margin-bottom: 6px;
+}
+.main-content:is([data-page="Команда"], [data-page="Планы продаж"]) .page-note {
+  margin: 10px 0 0;
+  font-size: var(--account-hint);
+  line-height: 1.4;
+}
+.main-content[data-page="Баллы"] > .info-card, .sheet-content:has(input[name="email"]) .info-card {
+  gap: 6px;
+  padding: 9px var(--account-pad);
+  margin: 0;
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--cream);
+  border-radius: 9px;
+}
+.main-content[data-page="Баллы"] > .info-card p, .sheet-content:has(input[name="email"]) .info-card p {
+  font-size: var(--account-hint);
+  line-height: 1.45;
+}
+.main-content > .admin-context {
+  gap: 6px;
+  align-items: center;
+  margin-bottom: var(--account-gap);
+}
+.admin-context > .field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--account-hint);
+}
+.admin-context .field > :last-child { min-width: 0; flex: 1; }
+.admin-context > .square-button { background: var(--yellow); border-color: transparent; color: var(--ink); }
+.main-content:has(.month-control) .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.page-heading .month-control { margin: 0; padding: 0 9px; min-height: var(--account-line); gap: 5px; font-size: var(--account-type); border-color: var(--line); }
+.page-heading .month-control svg { width: 15px; height: 15px; }
+.page-heading .month-control > svg:last-of-type { margin-left: 0; }
+.page-heading .month-control:focus-within { outline: 2px solid var(--ink); }
+
+.main-content .overview-layout, .overview-layout .overview-column {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--account-gap);
+}
+.overview-layout .overview-column > * { margin: 0; min-width: 0; border-radius: 10px; }
+.overview-column h2, .main-content > .chart-card h2, .main-content[data-page="Баллы"] > .section-heading h2 {
+  font-size: calc(var(--account-type) + 2px);
+  letter-spacing: -.025em;
+}
+.overview-column .overview-account { padding: 0; }
+.overview-column .profile-card {
+  padding: 8px var(--account-pad);
+  gap: 9px;
+  border-radius: inherit;
+}
+.overview-account .profile-card strong, .person-card .person-top h2 { font-size: calc(var(--account-type) + 1px); }
+.overview-account .profile-card small, .person-card .person-top p {
+  font-size: var(--account-hint);
+  margin-top: 1px;
+}
+.overview-account .profile-card > svg { color: var(--ink); width: 16px; }
+:is(.profile-card, .person-top) .person-avatar {
+  border-radius: 50%;
+  background: var(--pink);
+  width: var(--account-line);
+  height: var(--account-line);
+  color: var(--ink);
+  font-size: var(--account-type);
+}
+.overview-account .overview-shortcuts {
+  grid-auto-columns: auto;
+  gap: 5px;
+  border: none;
+  padding: 0 8px 8px;
+}
+.overview-account .overview-shortcuts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--account-line);
+  padding: 5px 4px;
+  border: none;
+  border-radius: 8px;
+  background: var(--blue);
+  font-size: var(--account-hint);
+  text-align: center;
+}
+.overview-account .overview-shortcuts button:nth-child(2) { background: var(--lilac); }
+.overview-account .overview-shortcuts button:last-child { background: var(--yellow); }
+.overview-shortcuts button svg { flex: none; width: 15px; height: 15px; }
+.overview-layout .overview-orders {
+  padding: 9px var(--account-pad);
+  gap: 1px 8px;
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: 10px;
+}
+.overview-orders .metric-label, .overview-orders .metric-label svg { color: inherit; }
+.overview-orders .metric-foot { color: var(--muted); font-size: var(--account-hint); }
+.overview-layout .overview-orders > strong { font-size: 1.5rem; gap: 4px; }
+.overview-layout .overview-orders > strong small { font-size: var(--account-hint); color: inherit; }
+.overview-column .plan-card, .main-content .chart-card { padding: 9px var(--account-pad); }
+:is(.chart-card, .plan-card) .section-heading { min-height: 0; margin: 0 0 7px; }
+.overview-column .plan-percent {
+  flex: none;
+  max-width: 50%;
+  font-size: var(--account-type);
+  background: var(--lime);
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+:is(.plan-card, .plan-hero) .progress-track { height: 5px; background: var(--cream); }
+.plan-card .progress-track > span { background: var(--ink); }
+.plan-card .plan-summary > span { font-size: var(--account-hint); }
+.plan-card .plan-summary .inline-link { min-height: 24px; padding: 0; flex-shrink: 0; }
+.main-content .chart-card { --plan-line: #9159b8; min-width: 0; margin-bottom: 0; }
+.chart-card .chart-legend { margin: 0; gap: 14px; font-size: var(--account-hint); }
+.chart-card .chart-legend i { background-color: var(--ink); }
+.chart-card .chart-legend .legend-plan { border-color: var(--plan-line); background-color: transparent; }
+.main-content .chart-card .sales-chart { height: 155px; min-height: 0; max-height: none; margin-top: 4px; }
+.chart-card .sales-chart text { fill: var(--muted); font-size: var(--account-hint); }
+
+/* Partner terms, including the per-row detail sheet and full document */
+.overview-column .partner-summary { min-height: 0; padding: 0 var(--account-pad) 4px; }
+.partner-summary .partner-summary-heading { align-items: center; padding: 8px 0; }
+.partner-summary-heading > span, .partner-terms-document > .partner-terms-meta {
+  width: fit-content;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: var(--account-hint);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.partner-summary tbody tr { height: var(--account-line); }
+.partner-summary tbody tr :is(th, td) { padding-block: 3px; }
+.partner-summary tbody th { width: 54%; }
+.partner-summary .partner-term-button, .partner-summary tbody td { font-size: var(--account-type); }
+.partner-summary .partner-term-button { display: flex; align-items: center; gap: 7px; }
+.partner-term-button > svg, .partner-terms-document h2 > svg { flex: none; stroke-width: 1.75; }
+.partner-summary tbody td small { font-size: var(--account-hint); margin-top: 1px; }
+.partner-summary .partner-summary-info svg { width: 14px; height: 14px; color: var(--muted); }
+.partner-terms-document { font-size: var(--account-type); }
+.partner-terms-document .partner-term { padding-block: 7px; gap: 6px; }
+.partner-terms-document .partner-term + .partner-term { border-color: var(--line); }
+.partner-terms-document .partner-term dt, .partner-terms-document section p { color: var(--muted); }
+.partner-terms-document .partner-term small { font-size: var(--account-hint); }
+.main-content > .partner-terms-document { display: grid; gap: var(--account-gap); }
+.main-content .partner-terms-document section {
+  padding: var(--account-pad);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.partner-terms-document section > h2 { display: flex; align-items: center; gap: 7px; }
+.partner-terms-document section > p:last-child { margin-bottom: 0; }
+
+/* Monthly sales */
+.main-content .plan-hero {
+  background: var(--ink);
+  padding: var(--account-pad);
+  margin-bottom: var(--account-gap);
+  border-radius: 10px;
+}
+.plan-hero::after { display: none; }
+.plan-hero .hero-label { color: white; font-size: var(--account-type); }
+.plan-hero .hero-label svg { color: var(--yellow); width: 17px; height: 17px; }
+.main-content .plan-hero .hero-amount { font-size: 1.65rem; margin-top: 4px; letter-spacing: -.035em; }
+.plan-hero .hero-amount > span, .main-content .plan-hero > p { font-size: var(--account-hint); color: var(--cream); margin-top: 2px; }
+.main-content .plan-hero > .progress-track { margin-top: 9px; background: #ffffff35; }
+.main-content .plan-hero > .progress-track > span { background: var(--yellow); }
+.main-content[data-page="Планы продаж"] .metric-grid { gap: var(--account-gap); margin-bottom: var(--account-gap); }
+[data-page="Планы продаж"] .metric-grid .metric-card { padding: var(--account-pad); border: none; border-radius: 10px; background: var(--lime); }
+[data-page="Планы продаж"] .metric-grid .metric-card:last-child { background: var(--lilac); }
+[data-page="Планы продаж"] .metric-label { color: var(--ink); font-size: var(--account-hint); }
+[data-page="Планы продаж"] .metric-card strong { margin-top: 4px; font-size: 1.25rem; }
+.main-content[data-page="Планы продаж"] .page-action { margin-bottom: var(--account-gap); }
+
+/* Team, invitations and profile switcher */
+.main-content[data-page="Команда"] .page-action { margin-bottom: 3px; }
+.main-content[data-page="Команда"] .list-intro { min-height: var(--account-line); font-size: var(--account-hint); }
+.main-content .people-list { grid-template-columns: repeat(auto-fill, minmax(min(305px,100%), 1fr)); gap: var(--account-gap); }
+.people-list .person-card { padding: var(--account-pad); border-radius: 10px; }
+.people-list .person-card:nth-child(3n+2) .person-avatar { background: var(--blue); }
+.people-list .person-card:nth-child(3n) .person-avatar { background: var(--lilac); }
+.person-card .person-top { gap: 9px; }
+.person-card .person-meta { margin-top: 8px; padding-top: 8px; font-size: var(--account-hint); }
+.person-meta :is(.active-label,.pending-label) { padding: 3px 8px; border-radius: 99px; background: var(--lime); color: var(--ink); }
+.person-meta .pending-label { background: #ffe2c1; }
+.person-meta .person-code { color: var(--muted); }
+.person-meta .person-code code { font-size: inherit; color: var(--ink); }
+.sheet-content .role-options { gap: 5px; }
+.role-options .role-option {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-color: var(--line);
+  border-radius: 9px;
+  padding: 9px var(--account-pad);
+}
+.role-options .role-option.chosen { background: var(--cream); border-color: var(--ink); }
+.role-options .role-option > svg { flex-shrink: 0; background: var(--yellow); color: var(--ink); border-radius: 50%; padding: 3px; }
+.role-options .role-option strong { font-size: var(--account-type); }
+.role-options .role-option small { font-size: var(--account-hint); margin-top: 2px; }
+
+/* Points ledger */
+.main-content .points-hero {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 1px 10px;
+  padding: var(--account-pad);
+  margin-bottom: var(--account-gap);
+  text-align: left;
+  background: var(--yellow);
+  border: none;
+  border-radius: 10px;
+}
+.points-hero .points-icon { grid-row: span 2; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: var(--yellow); margin: 0; }
+.points-hero .points-icon svg { width: 20px; height: 20px; }
+.main-content .points-hero > p, .main-content .points-hero > strong span { color: var(--ink); font-size: var(--account-type); }
+.main-content .points-hero > strong { font-size: 1.5rem; letter-spacing: -.035em; margin: 0; overflow-wrap: anywhere; }
+.main-content[data-page="Баллы"] > .section-heading { margin: 11px 0 7px; min-height: 0; }
+.main-content .points-list { grid-template-columns: minmax(0,1fr); gap: 0; background: white; border: 1px solid var(--line); border-radius: 10px; }
+.points-list .point-row { padding: 6px var(--account-pad); border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.points-list .point-row:first-child { border-radius: 10px 10px 0 0; }
+.points-list .point-row:last-child { border-radius: 0 0 10px 10px; }
+.points-list .point-row + .point-row { border-top: 1px solid var(--line); }
+.points-list .point-row > span { gap: 1px 7px; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: baseline; }
+.points-list .point-row > span > :is(strong,span) { font-size: var(--account-type); }
+.points-list .point-row > span > small { grid-column: 1/-1; font-size: var(--account-hint); color: var(--muted); }
+.point-row .point-value { color: var(--ink); padding: 3px 8px; border-radius: 99px; font-size: var(--account-type); background: var(--lime); }
+
+@media (hover:hover) {
+  .partner-summary tbody tr:hover, .overview-account .profile-card:hover, .role-options .role-option:not(.chosen):hover,
+  .points-list button.point-row:hover { background: var(--paper); }
+  .overview-layout .overview-orders:hover, .overview-account .overview-shortcuts button:hover { filter: brightness(.96); }
+}
+@media (min-width: 368px) and (max-width: 719px) {
+  .overview-layout .overview-column:has(.plan-card) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
+  .overview-column .chart-card { grid-column: 1/-1; }
+  .overview-column:has(.plan-card) .overview-orders { grid-template-columns: 1fr; }
+  .overview-column:has(.plan-card) .overview-orders > strong { grid-area: auto; }
+  .overview-orders .metric-foot { line-height: 1.2; }
+  .plan-card .section-heading { gap: 4px; }
+  .plan-card .plan-summary { flex-wrap: wrap; gap: 2px 6px; }
+  .plan-card .plan-summary .inline-link { margin-left: auto; }
+  .overview-column .chart-card { display: flex; flex-wrap: wrap; gap: 2px 9px; align-items: center; }
+  .overview-column .chart-card .section-heading { gap: 5px; margin: 0; }
+  .overview-column .chart-legend { margin-left: auto; gap: 7px; }
+  .overview-column .chart-legend i { width: 12px; }
+  .overview-column .chart-legend span { gap: 4px; }
+  .main-content .overview-column .chart-card .sales-chart { height: 120px; margin: 0; }
+  .overview-column .plan-card { display: grid; align-content: space-between; }
+  .overview-column .plan-card .progress-track { margin-block: 3px; }
+}
+@media (max-width: 420px) {
+  .partner-summary .partner-term-button, .partner-summary tbody td { font-size: calc(var(--account-type) - 1px); }
+  .partner-summary .partner-term-button { gap: 4px; }
+  .partner-summary .partner-term-button > svg { width: 13px; }
+}
+@media (max-width: 360px) {
+  .partner-summary .partner-term-button > svg, .overview-account .overview-shortcuts button > svg { display: none; }
+  .admin-context .field > :first-child { position: absolute; clip-path: inset(50%); }
+  .overview-column .partner-summary { padding-inline: 8px; }
+}
+@media (min-width: 720px) {
+  .main-content .overview-layout { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; }
+  .overview-layout .overview-column { grid-template-rows: auto 1fr; }
+  .overview-layout .overview-column:has(.plan-card) { grid-template-rows: auto auto 1fr; }
+  .overview-column .chart-card { display: grid; grid-template-rows: auto auto minmax(158px,1fr); }
+  .main-content .overview-column .chart-card .sales-chart { height: 100%; margin: 0; contain: size; }
+  .main-content > .chart-card .sales-chart { height: clamp(215px, 32vh, 345px); }
+  .main-content > .admin-context { max-width: 450px; }
+  .main-content .plan-hero {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px var(--account-pad);
+  }
+  .main-content .plan-hero .hero-amount { grid-area: 2/1; margin: 0; }
+  .main-content .plan-hero > p { grid-area: 2/2; align-self: center; font-size: var(--account-type); }
+  .main-content .plan-hero > .progress-track { grid-column: 1/-1; margin-top: 3px; }
+  .points-list .point-row { padding-block: 5px; }
+  .main-content > .partner-terms-document { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .partner-terms-document > .partner-terms-meta { grid-column: 1/-1; }
+  .points-list .point-row > span { flex: 1; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); }
+  .points-list .point-row > span > small { grid-column: auto; }
+}
+
+@media (min-width: 960px) {
+  .app-frame .bottom-sheet:has(.role-options, .partner-terms-document, .sheet-content input[name="month"], .sheet-content input[name="email"], .sheet-content input[name="id"][autocapitalize="none"]) {
+    max-width: 500px;
+  }
+  .main-content:has(.month-control) > .page-heading,
+  .main-content:is([data-page="Команда"], [data-page="Планы продаж"], [data-page="Баллы"], [data-page="Условия партнёра"]) > :is(.admin-context, .inline-link) {
+    display: inline-flex;
+    margin: 0 14px var(--account-gap) 0;
+    vertical-align: middle;
+    min-height: var(--account-line);
+  }
+  .main-content:is([data-page="Команда"], [data-page="Планы продаж"], [data-page="Баллы"], [data-page="Условия партнёра"]) > .admin-context { width: min(46%, 410px); }
+  .main-content:is([data-page="Команда"], [data-page="Планы продаж"]) .page-action {
+    display: flex;
+    width: fit-content;
+  }
+}

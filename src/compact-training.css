@@ -1,0 +1,328 @@
+/* The brand hub and the manager's report share type, controls and density. */
+.training-page, .sales-page {
+  --brand-copy: var(--copy);
+  --brand-caption: .6875rem;
+  --brand-heading: .9375rem;
+  --brand-control: var(--control);
+  --brand-pad: 6px;
+}
+.app-frame[data-density=roomy] :is(.training-page,.sales-page) {
+  --brand-caption: .8125rem;
+  --brand-heading: 1.0625rem;
+  --brand-pad: 10px;
+}
+.train-toolbar, .manager-sales {
+  display: grid;
+  gap: 10px;
+}
+.train-toolbar {
+  align-items: center;
+  padding-block: 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.train-brand, .sales-brand {
+  border: 0;
+  padding: 0;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.train-brand strong, .sales-brand strong {font-size: 1.0625rem}
+.train-brand span, .sales-brand>span, .train-progress span, .train-sla, .train-local,
+.train-entry small, .train-controls small, .manager-sales small, .sales-shop>span, .sales-explainer {
+  color: var(--muted);
+  font-size: var(--brand-caption);
+}
+.train-nav, .sales-mode {background: transparent; gap: 3px; padding: 0}
+.train-nav button, .sales-mode button, .legacy-training .material-filters>button {
+  min-height: var(--brand-control);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: var(--brand-copy);
+  font-weight: 550;
+  color: var(--ink);
+}
+.train-nav button[aria-pressed=true], .sales-mode button[aria-pressed=true],
+.legacy-training .material-filters>button.selected {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.train-nav svg, .train-sla svg, .sales-metrics svg {width: 15px; height: 15px; flex: none}
+.train-progress progress, .sales-plan progress {
+  display: block;
+  min-width: 0;
+  height: 5px;
+  background: var(--cream);
+  accent-color: var(--yellow);
+}
+.train-progress progress::-webkit-progress-bar, .sales-plan progress::-webkit-progress-bar {background: var(--cream)}
+.train-progress progress::-webkit-progress-value, .sales-plan progress::-webkit-progress-value {background: var(--yellow)}
+.train-progress progress::-moz-progress-bar, .sales-plan progress::-moz-progress-bar {background: var(--yellow)}
+
+/* Lessons, notices, assignments and correspondence */
+.train-study {display: grid; gap: 0 16px}
+.train-section-heading {margin: 10px 0 5px; min-height: var(--brand-control)}
+.train-section-heading h2, .training-page .material-card h2, .manager-sales h2 {
+  font-size: var(--brand-heading);
+  letter-spacing: -.025em;
+}
+.train-section-heading .inline-link, .train-sla .inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  min-height: var(--brand-control);
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: var(--brand-copy);
+  text-decoration: none;
+}
+.train-progress {gap: 8px; margin: 3px 0 8px}
+.train-progress strong {color: var(--ink)}
+.train-sla {gap: 4px; margin-bottom: 5px}
+.train-list {border-top-color: var(--line)}
+.train-entry {
+  grid-template-columns: auto minmax(0, 1fr) auto 15px;
+  min-height: 44px;
+  gap: 8px;
+  padding: var(--brand-pad) 2px;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.train-entry-text {gap: 2px}
+.train-entry-text strong {font-size: var(--brand-copy); font-weight: 600}
+.train-mark {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: var(--brand-caption);
+  font-weight: 650;
+  background: var(--blue);
+}
+.train-news .train-mark {background: var(--yellow)}
+.training-hub[data-section=tasks] .train-mark {background: var(--pink)}
+.training-hub[data-section=inbox] .train-mark {background: var(--lilac)}
+.train-entry-state {
+  max-width: 100px;
+  font-size: var(--brand-caption);
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+.train-entry-state:not(:empty) {background: var(--cream); padding: 3px 7px}
+.train-news .train-entry-state:not(:empty), .training-hub[data-section=inbox] .train-entry-state {background: var(--yellow)}
+.train-entry .train-entry-state.done {background: var(--lime); color: var(--ink)}
+.train-entry[data-late=true] .train-entry-state {background: var(--red)}
+.train-entry-state svg {width: 12px; height: 12px}
+.train-local {margin-top: 14px}
+.train-empty, .legacy-training {font-size: var(--brand-copy)}
+.legacy-training summary {font-size: var(--brand-heading); padding: 6px 0; min-height: var(--brand-control)}
+.legacy-training .material-filters {gap: 4px; margin: 6px 0 9px}
+.legacy-training .material-filters>button {border-color: var(--line); padding: 2px 9px}
+.legacy-training .material-list {gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,310px),1fr))}
+.legacy-training .material-card {padding: 12px; border: 1px solid var(--line); border-radius: 8px}
+.legacy-training .material-meta {color: var(--muted); font-size: var(--brand-caption); margin-bottom: 6px}
+.legacy-training .material-meta>span {padding: 2px 7px; background: var(--blue); color: var(--ink); border-radius: 10px}
+.legacy-training .material-card[data-kind="Новости"] .material-meta>span {background: var(--pink)}
+.legacy-training .material-card[data-kind="Сертификаты"] .material-meta>span {background: var(--lime)}
+.legacy-training .material-card h2 {margin-bottom: 4px}
+.legacy-training .material-card>p, .legacy-training .material-link {
+  color: var(--ink);
+  font-size: var(--brand-copy);
+  line-height: 1.45;
+}
+.legacy-training .material-link {min-height: var(--brand-control); margin-top: 6px}
+
+/* Brand dialogs */
+.train-sheet .sheet-heading h2 {font-size: 1.0625rem}
+.train-controls, .train-form {gap: calc(var(--brand-pad) + 3px)}
+.train-controls :is(h3,legend) {font-size: var(--brand-copy); line-height: 1.4; overflow-wrap: anywhere}
+.train-controls details, .train-controls .train-prose, .train-choices label, .train-bubble, .train-recipients li, .train-facts,
+.train-upload>div, .train-stat span, .train-success, .train-feedback, .train-file-preview {
+  font-size: var(--brand-copy);
+  color: var(--ink);
+}
+.train-choices, .train-create-quiz, .train-file>button, .train-muted-button {
+  border-color: var(--line);
+  border-radius: 7px;
+}
+.train-choices label {min-height: var(--brand-control); gap: 7px; cursor: pointer; overflow-wrap: anywhere}
+.train-choices input[type=radio] {width: 16px; height: 16px; margin: 0; padding: 0; min-height: 0; accent-color: var(--ink)}
+.train-create-quiz .field {margin: 0}
+.train-controls .field select {
+  min-height: var(--brand-control);
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background-color: white;
+  color: var(--ink);
+  font-size: var(--brand-copy);
+}
+.train-create-quiz {display: grid; gap: 7px; padding: 8px 10px 10px; background: var(--paper)}
+.train-create-quiz legend {padding: 2px 7px; background: var(--blue); border-radius: 5px}
+.train-sheet .primary-button, .train-muted-button, .train-controls .train-source,
+.train-file>button, .train-upload>label, .train-files a {
+  min-height: var(--brand-control);
+  font-size: var(--brand-copy);
+}
+.train-file>button[aria-expanded=true], .train-file-preview, .train-upload>label {background: var(--paper)}
+.train-file-preview {border-radius: 6px; padding: 10px}
+.train-upload>div button {min-width: var(--brand-control); min-height: var(--brand-control)}
+.train-controls .train-source, .train-files a {color: var(--ink); text-decoration: underline; text-underline-offset: 3px}
+.train-controls .train-source {justify-self: start}
+.train-facts, .train-success, .train-feedback {
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--paper);
+}
+.train-facts {grid-template-columns: minmax(0,auto) minmax(0,1fr); overflow-wrap: anywhere}
+.train-success {background: var(--lime)}
+.train-feedback {background: #fff4bf}
+.train-stat span {border: 0; border-radius: 7px; padding: 7px 10px; background: var(--blue)}
+.train-stat span+span {background: var(--lime)}
+.train-controls summary {min-height: var(--brand-control); padding-block: var(--brand-pad)}
+.train-controls ol {margin: 4px 0; padding-left: 20px; line-height: 1.5; overflow-wrap: anywhere}
+.train-recipients li {border-color: var(--line); min-height: var(--brand-control); overflow-wrap: anywhere}
+.train-bubble {background: var(--paper); padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere}
+.train-bubble.staff {background: #ebf5ff}
+.train-bubble .train-kicker {color: var(--muted); font-size: var(--brand-caption)}
+.train-bubble>div:first-child {flex-wrap: wrap; gap: 3px 8px}
+
+/* Manager statistics */
+.manager-sales {grid-template-columns: minmax(0,1fr); align-items: center; gap: 10px}
+.sales-shop, .sales-period, .sales-mode {
+  min-height: var(--brand-control);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+}
+.sales-shop {padding-inline: 10px}
+.sales-shop select {
+  min-height: var(--brand-control);
+  max-width: none;
+  text-overflow: ellipsis;
+  padding: 2px 21px 2px 1px;
+  font-size: var(--brand-copy);
+  color: var(--ink);
+  background: transparent;
+}
+.sales-range {padding: 0; gap: 6px}
+.sales-mode button {padding-inline: 9px}
+.sales-period label {font-size: var(--brand-copy); min-height: var(--brand-control)}
+.sales-period>button {min-width: var(--brand-control); height: var(--brand-control)}
+.sales-summary, .sales-breakdown {display: grid; grid-template-columns: minmax(0,1fr); gap: 10px}
+.sales-plan, .sales-block, .sales-metrics>div {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+}
+.sales-metrics {border: 0; gap: 8px; background: transparent}
+.sales-metrics>div {background: #e7f3ff; border-color: transparent; align-content: center}
+.sales-metrics>div+div {background: #eef7d6; border-left: 0}
+.sales-metrics span, .sales-plan p, .sales-plan strong, .sales-issue-list li, .sales-events li,
+.sales-table, .sales-table td b {font-size: var(--brand-copy)}
+.sales-metrics strong {font-size: 1.25rem; line-height: 1.18}
+.sales-metrics span {font-weight: 550}
+.sales-plan {background: var(--paper); align-content: center}
+.sales-plan strong {background: var(--yellow); padding: 2px 7px; border-radius: 12px}
+.sales-plan p {margin-block: 3px}
+.sales-heading {margin-bottom: 6px}
+.sales-issues {gap: 6px}
+.sales-issue, .sales-table thead th, .sales-table td small {font-size: var(--brand-caption)}
+.sales-issue {min-height: 48px; border-color: var(--line); border-radius: 6px; overflow-wrap: anywhere}
+.sales-issue[data-active=true], .sales-issue.missed[data-active=true] {color: var(--ink); background: var(--red); border-color: transparent}
+.sales-issue.payment[data-active=true] {background: var(--yellow)}
+.sales-issue.overdue[data-active=true] {background: var(--orange)}
+.sales-issue[aria-expanded=true] {outline-color: var(--ink)}
+.sales-issue-list li, .sales-events li, .sales-table th, .sales-table td {
+  border-color: var(--line);
+  padding-block: var(--brand-pad);
+}
+.sales-issue-list li, .sales-events li {flex-wrap: wrap}
+.sales-issue-list li:last-child, .sales-table tbody tr:last-child>:is(th,td) {border-bottom: 0}
+.sales-table thead th {background: var(--paper); color: var(--muted); border: 0}
+.sales-table th:first-child {padding-left: 6px}
+.sales-table :is(td,th):last-child {padding-right: 6px}
+.sales-table th button {min-height: 26px; font-size: inherit}
+.sales-table th button svg {flex: none}
+.sales-table th button[aria-expanded=true] svg {transform: rotate(180deg)}
+.sales-bar {background: var(--paper); border-radius: 4px; overflow: hidden}
+.sales-bar.order i {background: #72b9ed}
+.sales-bar.shipment i {background: #a3c94e}
+.manager-sales .sales-events-cell {background: var(--paper)}
+.sales-events {text-align: left}
+
+@media (min-width: 660px) {
+  .train-toolbar {grid-template-columns: minmax(0,1fr) auto}
+  .train-nav button {padding-inline: 10px}
+  .train-study {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .train-news {padding-left: 16px; border-left: 1px solid var(--line); margin-top: 10px}
+  .train-news .train-section-heading {margin-top: 0}
+  .train-create-quiz {grid-template-columns: 1fr 1fr}
+  .train-create-quiz .field:first-of-type {grid-column: 1/-1}
+  .manager-sales {grid-template-columns: minmax(0,1fr) auto}
+  .sales-brand, .sales-summary, .sales-breakdown {grid-column: 1/-1}
+  .sales-summary {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .sales-summary .sales-block {grid-column: 1/-1}
+  .sales-issue {display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 36px}
+  .sales-breakdown:has(.sales-shops) {grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start}
+  .sales-range {gap: 9px}
+}
+@media (min-width: 1180px) {
+  .manager-sales {grid-template-columns: minmax(0,1fr) minmax(260px,32%) auto}
+  .sales-brand {grid-column: auto}
+  .sales-summary {grid-template-columns: minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr)}
+  .sales-summary .sales-block {grid-column: auto}
+  .sales-issue {display: grid; gap: 3px; min-height: 50px}
+  .sales-summary:has(.sales-issue-list) {align-items: start}
+  .sales-table th button {min-height: 24px}
+}
+@media (max-width: 959px) {
+  .app-frame .train-sheet .sheet-heading {padding-top: 12px}
+  .train-controls .field select, .sales-shop select {font-size: 16px}
+  .sales-block, .sales-plan {background: white}
+  .train-progress progress, .train-progress progress::-webkit-progress-bar {background: var(--line)}
+}
+@media (max-width: 659px) {
+  .training-page, .sales-page {--brand-control: max(38px,var(--control))}
+  .train-brand, .sales-brand {justify-content: space-between}
+  .train-nav button, .sales-mode button {padding-inline: 3px; gap: 4px; font-size: .75rem}
+  .sales-mode button {padding-inline: 7px}
+  .train-entry {gap: 5px}
+  .train-entry-state {max-width: 84px}
+  .train-entry-state:not(:empty) {padding-inline: 5px}
+  .sales-period label {font-size: .75rem}
+  .sales-issue, .sales-table {font-size: .75rem}
+  .sales-table th button {min-height: 34px}
+  .sales-table th:first-child {padding-left: 0}
+  .sales-table :is(td,th):last-child {padding-right: 0}
+  .sales-block {padding: 8px}
+  .train-controls .field {min-width: 0}
+}
+@media (max-width: 369px) {
+  .train-nav button {flex-direction: column; gap: 2px; padding: 4px 1px}
+  .train-dates {grid-template-columns: minmax(0,1fr)}
+  .sales-shop {grid-template-columns: minmax(0,1fr) 14px}
+  .sales-shop>span {display: none}
+  .sales-metrics strong {font-size: 1.0625rem}
+  .sales-period>button {min-width: 32px}
+  .sales-mode button {padding-inline: 5px}
+}
+@media (hover: hover) {
+  .train-nav button[aria-pressed=false]:hover, .sales-mode button[aria-pressed=false]:hover,
+  .train-entry:hover, .train-section-heading .inline-link:hover, .train-sla .inline-link:hover,
+  .train-choices label:hover, .train-muted-button:hover, .train-file>button:hover,
+  .legacy-training .material-filters>button:not(.selected):hover, .sales-period button:enabled:hover,
+  .sales-table tr:has(button):hover {background: var(--paper)}
+  .sales-issue:enabled:hover {border-color: var(--ink)}
+}

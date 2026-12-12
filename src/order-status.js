@@ -82,7 +82,10 @@ export function searchOrders(orders, query) {
 export function orderFilterView(orders, currentQuery, selected, day, archiveQuery = currentQuery, bookings = new Map()) {
   const found = searchOrders(orders.filter(order => order.status !== shippedStatus), currentQuery);
   const alertCounts = Object.fromEntries(orderAlerts.map(label => [label, 0]));
+  const stageCounts = { '': 0, [sentStatus]: 0, 'Принят': 0 };
   for (const order of found) {
+    if (matchesOrderFilter(order, '', day)) stageCounts['']++;
+    if (order.status === sentStatus || order.status === 'Принят') stageCounts[order.status]++;
     for (const label of attentionLabels(order, day, bookings.get(order.id))) alertCounts[label]++;
   }
   if (selected === shippedStatus) {
@@ -90,11 +93,10 @@ export function orderFilterView(orders, currentQuery, selected, day, archiveQuer
     const shipments = orders.filter(order => matchesOrderFilter(order, shippedStatus, day));
     const rows = searchOrders(shipments, archiveQuery).sort((a, b) =>
       b.saleDate.localeCompare(a.saleDate) || b.id.localeCompare(a.id));
-    return { active: shippedStatus, archiveYear: year, alertCounts, rows };
+    return { active: shippedStatus, archiveYear: year, alertCounts, stageCounts, rows };
   }
-  const active = orderAlerts.includes(selected) && !alertCounts[selected] ? '' : selected;
-  return { active, alertCounts, cancellationCount: found.filter(awaitsCancellation).length,
+  return { active: selected, alertCounts, stageCounts, cancellationCount: found.filter(awaitsCancellation).length,
     cancelledCount: found.filter(order => order.status === cancelledStatus).length,
     readyCount: found.filter(order => matchesOrderFilter(order, readyStatus, day, bookings.get(order.id))).length,
-    rows: found.filter(order => matchesOrderFilter(order, active, day, bookings.get(order.id))) };
+    rows: found.filter(order => matchesOrderFilter(order, selected, day, bookings.get(order.id))) };
 }
