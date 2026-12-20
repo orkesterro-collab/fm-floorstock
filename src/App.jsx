@@ -3,6 +3,8 @@ import { ChartColumnIncreasing, LayoutDashboard, Layers, Package, Target, Users,
 import { demo, demoId, demoDispatchWarehouses, updateDemoCatalogue, visible, apply, placeDraftOrder, period, monthLabel, money, totals, categories } from './model';
 import Shell, { useDensity } from './Shell';
 import StockScreen, { StockLegend } from './StockScreen';
+import PanelExchange from './PanelExchange';
+import { applyReceipts, markForPanel } from './panel-exchange';
 import OrderDraft, { useOrderDraft } from './OrderDraft';
 import { InquiryList, InquirySheet } from './InquiryPanel';
 import InquiryExample from './InquiryExample';
@@ -63,7 +65,7 @@ const isLogistHash = hash => hash.startsWith('#logist') && Object.hasOwn(request
 const stageHash = { [readyStatus]: READY_HASH, [shippedStatus]: ARCHIVE_HASH, [dispatchFilter]: DISPATCH_HASH };
 const orderHash = stage => stageHash[stage] || '#orders';
 const hashStage = hash => Object.keys(stageHash).find(stage => stageHash[stage] === hash) || '';
-const LOCAL_NOTE = 'Демонстрация: изменения сохраняются только в этом браузере.';
+const LOCAL_NOTE = 'Демо в этом браузере. Новые заказы из корзины и их статусы доступны в Panel. Передача в 1С отключена.';
 const PROFILE_KEY = 'floorstock-fm-demo-person-v1';
 const dateLabel = value => value ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}` : '—';
 const initials = name => name.split(' ').slice(0, 2).map(part => part[0]).join('');
@@ -376,6 +378,13 @@ export default function App() {
     const write = () => { const fresh = structuredClone(readState(sample)); const result = edit(fresh); persist(fresh); return result; };
     return navigator.locks ? navigator.locks.request(STORAGE_KEY, write) : write();
   }
+  function receivePanel(receipts) {
+    const write = () => {
+      const fresh = structuredClone(readState(sample));
+      if (applyReceipts(fresh.orders, receipts)) persist(fresh);
+    };
+    return navigator.locks ? navigator.locks.request(STORAGE_KEY, write) : write();
+  }
   function openPicking(panel) {
     setPickingPanel(panel.view === 'create' ? { ...panel, id: demoId() } : panel);
   }
@@ -402,11 +411,11 @@ export default function App() {
   async function submitDraft(details) {
     const prices = quoteDraft(draft, state.stock).lines.map(line => line.price);
     const order = await review(accepted => cart.checkout(details, current => mutate(fresh =>
-      placeDraftOrder(fresh, user, shopId, { ...current, prices, protectionReviews: [...current.protectionReviews, ...accepted] }, catalogue.rows))));
+      markForPanel(placeDraftOrder(fresh, user, shopId, { ...current, prices, protectionReviews: [...current.protectionReviews, ...accepted] }, catalogue.rows), activeShop))));
     if (!order) return;
     setDraftPanel(null);
     go('Заказы');
-    setNotice('Заказ ' + order.id + ' выслан');
+    setNotice('Заказ ' + order.id + ' создан в FM');
   }
   async function submitInquiry(values) {
     const { mode, id, item, row } = inquiryPanel;
@@ -576,6 +585,7 @@ export default function App() {
       {ordersPage && <>
         <h1 className="visually-hidden desktop-page-title" ref={titleRef} tabIndex={-1}>{desktopTitle}</h1>
         {admin && !inArchive && <button className="primary-button page-action" onClick={() => openModal('Новый заказ')}><Plus size={16} />Новый демо-заказ</button>}
+        {!inArchive && <PanelExchange key={JSON.stringify([shopId,user.id])} orders={companyOrders} receive={receivePanel} />}
         <OrderFilters view={list} onSelect={selectOrderFilter} onlyMine={onlyMine} onMineChange={partner ? changeScope : undefined}
           dispatchCount={dispatch.count} tools={tools}
           archiveLink={inArchive ? <a className="fm-chip" href={orderHash(archiveOrigin.current)}><ArrowLeft size={14} />К заказам</a>

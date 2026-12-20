@@ -1,0 +1,12 @@
+.fm-exchange {display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:6px 12px;margin:7px 10px;background:#edf4f2;border:1px solid #d6e5df;border-radius:14px;color:#23483f;font-size:13px;line-height:1.35}
+.fm-exchange[data-problem] {background:#fff3dc;border-color:#ecd2a2;color:#764914}
+.fm-exchange > div,.fm-exchange :is(button,a) {display:flex;align-items:center;gap:7px}
+.fm-exchange > div:last-child {gap:14px;margin-left:auto}
+.fm-exchange svg {flex:none}
+.fm-exchange :is(button,a) {background:transparent;color:inherit;text-decoration:none;font:inherit;font-weight:650;cursor:pointer;min-height:32px;border:none;padding:0;gap:4px}
+.fm-exchange :is(button,a):hover {text-decoration:underline}
+.fm-exchange button:disabled {opacity:.55;cursor:wait}
+@media (max-width:560px) {
+  .fm-exchange {font-size:12px;padding:8px 11px 4px;gap:1px}
+  .fm-exchange > div:last-child {gap:20px}
+}

@@ -353,6 +353,7 @@ function DraftSheet({ panel, onClose, stock, draft, save, remove, reference, sav
         </div>
         <DraftTable draft={draft} stock={stock} onEdit={setEdit} onDelete={deleteRow} />
         <OrderCommentField {...commentInput} />
+        <p className="form-note">Тестовый заказ появится в Panel в этом браузере. Передадим номер, время, демомагазин и состав заказа по складам. Цены и комментарий останутся в FM. В 1С заказ не поступит.</p>
         <div className="draft-actions">
           <button className="secondary-button" type="button" onClick={close}>Продолжить подбор</button>
           <button className="primary-button" type="button" onClick={send}>{sending ? 'Отправляем…' : 'Отправить заказ'}</button>
