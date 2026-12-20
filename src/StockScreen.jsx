@@ -6,6 +6,7 @@ import { Package, PackageOpen, Warehouse, Factory, CreditCard, Check, ChevronDow
 import { area, metres, dayMonth, stockForDisplay, stockSummary } from './stock-view';
 import { productResourceUrl } from './product-resources';
 import './stock-screen.css';
+import LiveStock, {stockEnabled} from './LiveStock';
 
 const timestamp = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Minsk',
@@ -153,7 +154,19 @@ function StockCard({ item, selectedQty, onAdd, today, expanded, onToggle, detail
   </article>;
 }
 
-export default function StockScreen({ offline, stock, feeds = {}, draft = [], save, onAdd, onAsk, onImport }) {
+export default function StockScreen(props) {
+  const [live, setLive] = useState(stockEnabled);
+  if (!stockEnabled) return <DemoStock {...props}/>;
+  return <>
+    <div className="inventory-categories" role="group" aria-label="Источник данных">
+      <button type="button" aria-pressed={live} onClick={()=>setLive(true)}>Остатки 1С</button>
+      <button type="button" aria-pressed={!live} onClick={()=>setLive(false)}>Демо и корзина</button>
+    </div>
+    {live ? <LiveStock/> : <DemoStock {...props}/>}
+  </>;
+}
+
+function DemoStock({ offline, stock, feeds = {}, draft = [], save, onAdd, onAsk, onImport }) {
   const [query, setQuery] = useState('');
   const [minimum, setMinimum] = useState('');
   const items = useMemo(() => stock.map(stockForDisplay), [stock]);
